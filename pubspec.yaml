@@ -31,6 +31,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/menu/
+    - assets/images/bebidas/
 
 # Ícono de la app en el celular. Se genera con:
 #   dart run flutter_launcher_icons

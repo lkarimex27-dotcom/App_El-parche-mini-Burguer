@@ -5,6 +5,7 @@ import '../state/app_scope.dart';
 import '../state/cart_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/cantidad_editable.dart';
 import '../widgets/app_image.dart';
 import '../widgets/bebidas_sheet.dart';
 import '../widgets/extras_picker.dart';
@@ -120,6 +121,40 @@ class CartScreen extends StatelessWidget {
 }
 
 class _LineaCarrito extends StatelessWidget {
+  /// Lo que lleva stock en esta línea: el producto (si es bebida) y cada adición,
+  /// con cuántas lleva por unidad.
+  List<(String, int)> _conStock() => [
+        if (stockDe(linea.product.name) != null) (linea.product.name, 1),
+        for (final a in linea.adiciones)
+          if (stockDe(a.nombre) != null) (a.nombre, linea.cantidadDe(a)),
+      ];
+
+  /// Cuántas unidades de la línea alcanzan con lo que hay (null = sin límite).
+  int? _maximoDeLinea(CartModel carrito) {
+    int? maximo;
+    for (final (nombre, porUnidad) in _conStock()) {
+      final libres = stockDe(nombre)! - carrito.unidadesEnCarrito(nombre, sinLinea: linea);
+      final alcanza = libres <= 0 ? 0 : libres ~/ porUnidad;
+      if (maximo == null || alcanza < maximo) maximo = alcanza;
+    }
+    return maximo;
+  }
+
+  /// El insumo que pone el límite (para el aviso «No hay tanto…»).
+  String? _limitante(CartModel carrito) {
+    String? nombre;
+    int? menor;
+    for (final (n, porUnidad) in _conStock()) {
+      final libres = stockDe(n)! - carrito.unidadesEnCarrito(n, sinLinea: linea);
+      final alcanza = libres <= 0 ? 0 : libres ~/ porUnidad;
+      if (menor == null || alcanza < menor) {
+        menor = alcanza;
+        nombre = n;
+      }
+    }
+    return nombre;
+  }
+
   final CartLine linea;
   final CartModel carrito;
 
@@ -215,7 +250,8 @@ class _LineaCarrito extends StatelessWidget {
           ),
           if (linea.salsas.isNotEmpty ||
               linea.adiciones.isNotEmpty ||
-              linea.opciones.isNotEmpty) ...[
+              linea.opciones.isNotEmpty ||
+              linea.nota.isNotEmpty) ...[
             const SizedBox(height: 10),
             // Lo que eligió: queso/tocineta, pollo/cerdo, sabor…
             for (final o in linea.opciones.entries)
@@ -239,7 +275,12 @@ class _LineaCarrito extends StatelessWidget {
                 icono: Icons.add_circle_outline,
                 etiqueta: 'Adiciones',
                 extras: linea.adiciones,
+                cantidadDe: linea.cantidadDe,
               ),
+            ],
+            if (linea.nota.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              _LineaDetalle(icono: Icons.edit_note_rounded, etiqueta: 'Para cocina', texto: linea.nota),
             ],
           ],
           // ── Personalización: solo para la comida ──
@@ -275,17 +316,16 @@ class _LineaCarrito extends StatelessWidget {
           ),
           Row(
             children: [
-              _QtyButton(
-                  icon: Icons.remove,
-                  onTap: () => carrito.cambiarCantidad(linea, -1)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Text('${linea.cantidad}',
-                    style: AppTextStyles.heading(size: 14)),
+              // El número se toca para escribir la cantidad; no deja pasar de lo
+              // que hay de las adiciones o bebidas que lleva
+              CantidadStepper(
+                compacto: true,
+                valor: linea.cantidad,
+                minimo: 1,
+                maximo: _maximoDeLinea(carrito),
+                nombre: _limitante(carrito) ?? linea.product.name,
+                onCambiar: (n) => carrito.fijarCantidad(linea, n),
               ),
-              _QtyButton(
-                  icon: Icons.add,
-                  onTap: () => carrito.cambiarCantidad(linea, 1)),
               const Spacer(),
               Text(formatoPesos(linea.total),
                   style:
@@ -341,19 +381,22 @@ class _ListaExtras extends StatelessWidget {
   final IconData icono;
   final String etiqueta;
   final Set<Extra> extras;
+  final int Function(Extra)? cantidadDe;
 
   const _ListaExtras({
     required this.icono,
     required this.etiqueta,
     required this.extras,
+    this.cantidadDe,
   });
 
   @override
   Widget build(BuildContext context) {
-    final texto = extras
-        .map((e) =>
-            e.esGratis ? e.nombre : '${e.nombre} +${formatoPesos(e.precio)}')
-        .join(' · ');
+    final texto = extras.map((e) {
+      final n = cantidadDe?.call(e) ?? 1;
+      final nombre = n > 1 ? '$n× ${e.nombre}' : e.nombre;
+      return e.esGratis ? nombre : '$nombre +${formatoPesos(e.precio * n)}';
+    }).join(' · ');
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

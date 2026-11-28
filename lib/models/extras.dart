@@ -68,5 +68,14 @@ void reemplazarExtras({required List<Extra> salsas, required List<Extra> adicion
   if (adiciones.isNotEmpty) _adiciones = List.unmodifiable(adiciones);
 }
 
+/// Unidades disponibles de lo que lleva stock comprado (adiciones y bebidas),
+/// por nombre en minúsculas. Lo que no está aquí no tiene límite conocido.
+Map<String, int> _stock = const {};
+
+/// Cuántas quedan de [nombre] (null = sin límite conocido).
+int? stockDe(String nombre) => _stock[nombre.trim().toLowerCase()];
+
+void reemplazarStock(Map<String, int> stock) => _stock = Map.unmodifiable(stock);
+
 int sumaExtras(Iterable<Extra> extras) =>
     extras.fold(0, (total, e) => total + e.precio);

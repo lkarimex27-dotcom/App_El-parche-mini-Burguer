@@ -141,22 +141,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Lo que sí debe estar.
     expect(find.text(_clasica.name), findsOneWidget);
     expect(find.text(formatoPesos(_clasica.price)), findsOneWidget);
     expect(find.text(_clasica.description), findsOneWidget);
-    expect(find.text('Adiciones'), findsOneWidget);
     // La cantidad y el total viven en la barra fija de abajo.
     expect(find.text('1'), findsWidgets);
-    expect(find.text('Agregar · ${formatoPesos(_clasica.price)}'),
-        findsOneWidget);
+    expect(find.text('Agregar · ${formatoPesos(_clasica.price)}'), findsOneWidget);
 
-    // Lo que NO: salsas, bebidas ni la lista de ingredientes.
-    expect(find.text('Salsas'), findsNothing);
-    expect(find.text('Ingredientes'), findsNothing);
-    expect(find.text('Bebidas'), findsNothing);
-    for (final ingrediente in _clasica.ingredientes) {
-      expect(find.text(ingrediente), findsNothing);
+    // Como en la web: una sección desplegable por lo que se elige
+    final lista = find.byType(Scrollable).first;
+    for (final seccion in ['Salsas', 'Adiciones', 'Indicaciones para cocina']) {
+      await tester.scrollUntilVisible(find.text(seccion), 150, scrollable: lista);
+      expect(find.text(seccion), findsOneWidget);
     }
   });
 
@@ -171,7 +167,14 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text(_tocineta.nombre));
+    // Se abre «Adiciones» y se suma una tocineta con su +
+    final lista = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Adiciones'), 150, scrollable: lista);
+    await tester.tap(find.text('Adiciones'));
+    await tester.pumpAndSettle();
+    final fila = find.ancestor(of: find.text(_tocineta.nombre), matching: find.byType(Row)).first;
+    await tester.scrollUntilVisible(find.text(_tocineta.nombre), 150, scrollable: lista);
+    await tester.tap(find.descendant(of: fila, matching: find.byIcon(Icons.add_rounded)));
     await tester.pumpAndSettle();
 
     // El botón ya cobra la adición antes de agregar nada.

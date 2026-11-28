@@ -115,6 +115,8 @@ class Api {
   static String imagen(String? url) {
     if (url == null || url.isEmpty) return '';
     if (url.startsWith('http')) return url;
+    // Las fotos guardadas en la base se sirven en /api/imagenes/:id (como en la web)
+    if (url.startsWith('/imagenes/')) return '$kApiUrl$url';
     return kApiUrl.replaceFirst(RegExp(r'/api$'), '') + url;
   }
 }

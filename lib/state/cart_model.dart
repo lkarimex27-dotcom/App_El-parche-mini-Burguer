@@ -18,20 +18,33 @@ class CartLine {
 
   int cantidad;
 
+  /// Cuántas de cada adición lleva cada unidad (id de la adición → cantidad;
+  /// la que no está aquí va una vez). Las gaseosas del combo van como adición.
+  final Map<String, int> cantidades;
+
+  /// Indicaciones para cocina («sin cebolla, bien asada»).
+  String nota;
+
   CartLine({
     required this.id,
     required this.product,
     Set<Extra>? salsas,
     Set<Extra>? adiciones,
     Map<String, String>? opciones,
+    Map<String, int>? cantidades,
+    this.nota = '',
     this.cantidad = 1,
   })  : salsas = salsas ?? <Extra>{},
         adiciones = adiciones ?? <Extra>{},
-        opciones = opciones ?? <String, String>{};
+        opciones = opciones ?? <String, String>{},
+        cantidades = cantidades ?? <String, int>{};
+
+  int cantidadDe(Extra adicion) => cantidades[adicion.id] ?? 1;
 
   int get precioBase => product.precioCon(opciones);
   int get precioSalsas => sumaExtras(salsas);
-  int get precioAdiciones => sumaExtras(adiciones);
+  int get precioAdiciones =>
+      adiciones.fold(0, (total, a) => total + a.precio * cantidadDe(a));
 
   /// Lo que vale una unidad con todo lo que le pusieron.
   int get precioUnitario => precioBase + precioSalsas + precioAdiciones;
@@ -48,7 +61,9 @@ class CartLine {
       product.id == otra.product.id &&
       mapEquals(opciones, otra.opciones) &&
       setEquals(salsas, otra.salsas) &&
-      setEquals(adiciones, otra.adiciones);
+      setEquals(adiciones, otra.adiciones) &&
+      mapEquals(cantidades, otra.cantidades) &&
+      nota.trim() == otra.nota.trim();
 }
 
 /// El carrito de la app. Avisa a quien lo escuche cada vez que cambia,
@@ -76,6 +91,8 @@ class CartModel extends ChangeNotifier {
     Set<Extra>? salsas,
     Set<Extra>? adiciones,
     Map<String, String>? opciones,
+    Map<String, int>? cantidades,
+    String nota = '',
     int cantidad = 1,
   }) {
     final nueva = CartLine(
@@ -84,6 +101,8 @@ class CartModel extends ChangeNotifier {
       salsas: {...?salsas},
       adiciones: {...?adiciones},
       opciones: {...?opciones},
+      cantidades: {...?cantidades},
+      nota: nota.trim(),
       cantidad: cantidad,
     );
 
@@ -97,6 +116,31 @@ class CartModel extends ChangeNotifier {
 
     _lineas.add(nueva);
     notifyListeners();
+  }
+
+  /// Fija las unidades de una línea (lo que se escribe tocando el número).
+  void fijarCantidad(CartLine linea, int cantidad) {
+    if (cantidad < 1) {
+      eliminar(linea);
+      return;
+    }
+    linea.cantidad = cantidad;
+    notifyListeners();
+  }
+
+  /// Cuántas unidades de [nombre] (adición o bebida) lleva ya el carrito,
+  /// sin contar [sinLinea]: para no pedir más de lo que hay en stock.
+  int unidadesEnCarrito(String nombre, {CartLine? sinLinea}) {
+    final buscado = nombre.trim().toLowerCase();
+    var total = 0;
+    for (final l in _lineas) {
+      if (identical(l, sinLinea)) continue;
+      if (l.product.name.trim().toLowerCase() == buscado) total += l.cantidad;
+      for (final a in l.adiciones) {
+        if (a.nombre.trim().toLowerCase() == buscado) total += l.cantidad * l.cantidadDe(a);
+      }
+    }
+    return total;
   }
 
   /// Suma o resta unidades. Si baja de 1, la línea se elimina.

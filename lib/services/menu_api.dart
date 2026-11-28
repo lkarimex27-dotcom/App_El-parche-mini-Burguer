@@ -35,9 +35,38 @@ Future<bool> cargarMenuDelBackend() async {
   }
   if (productos.isEmpty) return false;
 
+  // Lo que queda de adiciones y bebidas (las dos se compran y llevan stock)
+  try {
+    reemplazarStock({
+      for (final g in await Api.lista('/catalogo/gaseosas'))
+        g['nombre'].toString().trim().toLowerCase():
+            g['agotada'] == true ? 0 : (g['stock'] as num? ?? 0).toInt(),
+    });
+  } on ApiError {
+    // Sin el stock se pide igual: el backend revisa las cantidades al crear el pedido
+  }
   reemplazarMenu(productos, _categoriasDe(productos));
   reemplazarExtras(salsas: salsas, adiciones: adiciones);
   return true;
+}
+
+/// Las fotos de las gaseosas que trae la app (las mismas de la web):
+/// assets/images/bebidas/<sabor>-<personal|1500|2500|3000>.jpg
+const _saboresConFoto = ['coca-cola', 'colombiana', 'manzana', 'naranja', 'pepsi', 'uva'];
+
+String _fotoGaseosa(String sabor, String tamano) {
+  final slug = _normal(sabor).replaceAll(' ', '-');
+  if (!_saboresConFoto.contains(slug)) return '';
+  final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*(ml|l)\b', caseSensitive: false).firstMatch(tamano);
+  var clave = 'personal';
+  if (m != null && !tamano.toLowerCase().contains('personal')) {
+    final ml = double.parse(m.group(1)!.replaceAll(',', '.')) * (m.group(2)!.toLowerCase() == 'l' ? 1000 : 1);
+    const tamanos = {'personal': 400, '1500': 1500, '2500': 2500, '3000': 3000};
+    clave = tamanos.entries
+        .reduce((a, b) => (b.value - ml).abs() < (a.value - ml).abs() ? b : a)
+        .key;
+  }
+  return 'assets/images/bebidas/$slug-$clave.jpg';
 }
 
 /// "Gaseosa Coca-Cola (Personal)" → sabor Coca-Cola, tamaño Personal
@@ -53,8 +82,11 @@ Product _producto(
     id: 'b${item['id']}',
     name: nombre,
     category: categoria,
-    // La foto propia de la app si el producto se llama igual; si no, la del backend
-    imageAsset: _fotoLocal(nombre),
+    // La foto propia de la app si el producto se llama igual (o la de la botella
+    // de esa gaseosa); si no, la del backend
+    imageAsset: gaseosa != null
+        ? _fotoGaseosa(gaseosa.group(1)!, gaseosa.group(2)!)
+        : _fotoLocal(nombre),
     imageUrl: imagenes.isEmpty ? '' : Api.imagen(imagenes.first.toString()),
     price: precio,
     description: (item['descripcion'] ?? '').toString(),

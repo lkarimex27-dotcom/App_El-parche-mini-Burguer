@@ -159,7 +159,8 @@ Future<Order> crearPedido({
           'producto': l.product.name,
           'cantidad': l.cantidad,
           'salsas': [for (final s in l.salsas) s.nombre],
-          'adiciones': [for (final a in l.adiciones) {'nombre': a.nombre, 'cantidad': 1}],
+          'adiciones': [for (final a in l.adiciones) {'nombre': a.nombre, 'cantidad': l.cantidadDe(a)}],
+          if (l.nota.trim().isNotEmpty) 'nota': l.nota.trim(),
         }
     ],
   }) as Map;

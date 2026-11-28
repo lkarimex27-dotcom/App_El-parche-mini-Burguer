@@ -108,14 +108,14 @@ void main() {
       expect(find.text('1'), findsOneWidget);
       expect(find.text(formatoPesos(_clasica.price)), findsWidgets);
 
-      await tester.tap(find.byIcon(Icons.add).first);
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
       await tester.pump();
 
       expect(carrito.cantidadTotal, 2);
       expect(find.text('2'), findsOneWidget);
       expect(find.text(formatoPesos(_clasica.price * 2)), findsWidgets);
 
-      await tester.tap(find.byIcon(Icons.remove).first);
+      await tester.tap(find.byIcon(Icons.remove_rounded).first);
       await tester.pump();
 
       expect(carrito.cantidadTotal, 1);
