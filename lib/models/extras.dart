@@ -36,11 +36,14 @@ const List<Extra> kSalsasInstitucionales = [
 ];
 
 /// Todas las salsas juntas, para el carrito y los pedidos.
-const List<Extra> kSalsas = [...kSalsasCaseras, ...kSalsasInstitucionales];
+/// Las salsas que se ofrecen: las del backend (categoría Salsas) en cuanto
+/// carga el menú; mientras tanto, o sin conexión, las de respaldo.
+List<Extra> _salsas = const [...kSalsasCaseras, ...kSalsasInstitucionales];
+List<Extra> get kSalsas => _salsas;
 
 // ──────────────────────────── Adiciones ───────────────────────────
 
-const List<Extra> kAdiciones = [
+const List<Extra> _adicionesDeRespaldo = [
   Extra('ad_queso', 'Queso', precio: 8000),
   Extra('ad_tocineta', 'Tocineta', precio: 8000),
   Extra('ad_carne', 'Carne de hamburguesa', precio: 8000),
@@ -53,6 +56,17 @@ const List<Extra> kAdiciones = [
       precio: 12000),
   Extra('ad_gourmet', 'Adición gourmet', precio: 13000),
 ];
+
+/// Las adiciones que se cobran: las del backend (categoría Adiciones) o las
+/// de respaldo.
+List<Extra> _adiciones = _adicionesDeRespaldo;
+List<Extra> get kAdiciones => _adiciones;
+
+/// Cambia las salsas y adiciones por las del backend.
+void reemplazarExtras({required List<Extra> salsas, required List<Extra> adiciones}) {
+  if (salsas.isNotEmpty) _salsas = List.unmodifiable(salsas);
+  if (adiciones.isNotEmpty) _adiciones = List.unmodifiable(adiciones);
+}
 
 int sumaExtras(Iterable<Extra> extras) =>
     extras.fold(0, (total, e) => total + e.precio);

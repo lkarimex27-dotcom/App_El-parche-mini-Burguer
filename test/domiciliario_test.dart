@@ -33,8 +33,8 @@ Widget pantalla(OrdersModel pedidos) => AppScope(
     );
 
 void main() {
-  test('el correo temporal entra como domiciliario', () {
-    final usuario = UserModel()..iniciarSesionConCorreo('repartidor@demo.com');
+  test('el rol domiciliario es la vista de entregas', () {
+    final usuario = UserModel(email: 'repartidor@demo.com', rol: rolDesdeBackend(['DOMICILIARIO']));
 
     expect(usuario.rol, Rol.repartidor);
     expect(usuario.rol.esDomiciliario, isTrue);

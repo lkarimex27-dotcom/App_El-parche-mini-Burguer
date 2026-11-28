@@ -148,15 +148,4 @@ void main() {
     expect(puede(Rol.administrador, ModuloAdmin.roles, Permiso.cambiarEstado),
         isTrue);
   });
-
-  test('el login deduce el rol del correo mientras no hay backend', () {
-    expect((UserModel()..iniciarSesionConCorreo('admin@parche.com')).rol,
-        Rol.administrador);
-    expect((UserModel()..iniciarSesionConCorreo('repartidor@parche.com')).rol,
-        Rol.repartidor);
-    expect((UserModel()..iniciarSesionConCorreo('empleado@parche.com')).rol,
-        Rol.empleado);
-    expect((UserModel()..iniciarSesionConCorreo('camila@correo.com')).rol,
-        Rol.cliente);
-  });
 }

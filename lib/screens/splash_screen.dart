@@ -9,6 +9,8 @@ import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
 import '../models/business_info.dart';
+import '../services/menu_api.dart';
+import '../state/app_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/aparicion.dart';
@@ -285,6 +287,14 @@ class _SplashScreenState extends State<SplashScreen>
       width: (media.size.width * media.devicePixelRatio * 0.6).round(),
     );
 
+    // El menú y la sesión guardada cargan mientras corre la animación. Al
+    // tocar «Comenzar» solo se espera la sesión (sin token guardado responde
+    // al instante); el menú llega a las pantallas cuando esté.
+    unawaited(cargarMenuDelBackend());
+    _arranque = AppScope.usuarioSinEscuchar(context)
+        .restaurarSesion()
+        .catchError((_) => false);
+
     try {
       await Future.wait([
         // Sin onError, un fallo de red escupe la excepción a la consola
@@ -359,9 +369,21 @@ class _SplashScreenState extends State<SplashScreen>
 
   bool get _listo => _controller.value >= 0.95;
 
-  void _entrar() {
+  /// true cuando se retomó una sesión guardada (ver [_precargarYArrancar]).
+  Future<bool> _arranque = Future.value(false);
+  bool _saliendo = false;
+
+  Future<void> _entrar() async {
+    if (_saliendo) return;
+    _saliendo = true;
     HapticFeedback.lightImpact();
-    Navigator.of(context).pushReplacement(rutaConFundido(const LoginScreen()));
+    final conSesion = await _arranque.timeout(const Duration(seconds: 8),
+        onTimeout: () => false);
+    if (!mounted) return;
+    final destino = conSesion
+        ? pantallaDeInicio(AppScope.usuarioSinEscuchar(context).rol)
+        : const LoginScreen();
+    Navigator.of(context).pushReplacement(rutaConFundido(destino));
   }
 
   /// Cuánto se aparta el bloque de texto del dedo. Devuelve cero si el dedo

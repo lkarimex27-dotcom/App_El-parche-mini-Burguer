@@ -1,0 +1,112 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Dirección del backend.
+/// - Celular por USB: `adb reverse tcp:3000 tcp:3000` y basta con localhost.
+/// - Misma red WiFi: `flutter run --dart-define=API_URL=http://<IP del PC>:3000/api`.
+/// - Producción: la URL pública del backend con el mismo --dart-define.
+const String kApiUrl =
+    String.fromEnvironment('API_URL', defaultValue: 'http://localhost:3000/api');
+
+/// Error con el mensaje que manda el backend (ya en español) y su código.
+class ApiError implements Exception {
+  final int status;
+  final String mensaje;
+
+  const ApiError(this.status, this.mensaje);
+
+  /// 0 = no hubo respuesta (sin internet, servidor apagado o lento).
+  bool get sinConexion => status == 0;
+
+  @override
+  String toString() => mensaje;
+}
+
+/// Habla con el backend del Parche: guarda el token de la sesión y convierte
+/// cada respuesta `{ ok, data, mensaje }` en `data` o en un [ApiError].
+class Api {
+  Api._();
+
+  static const _claveToken = 'token_sesion';
+
+  /// Las pruebas lo cambian por un MockClient (package:http/testing.dart).
+  static http.Client cliente = http.Client();
+  static String? _token;
+
+  static bool get tieneSesion => _token != null;
+
+  /// Lee el token guardado al abrir la app (la sesión sobrevive al cierre).
+  static Future<void> cargarToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    _token = prefs.getString(_claveToken);
+  }
+
+  static Future<void> guardarToken(String? token) async {
+    _token = token;
+    final prefs = await SharedPreferences.getInstance();
+    if (token == null) {
+      await prefs.remove(_claveToken);
+    } else {
+      await prefs.setString(_claveToken, token);
+    }
+  }
+
+  static Future<dynamic> get(String ruta) => _enviar('GET', ruta);
+  static Future<dynamic> post(String ruta, [Object? cuerpo]) =>
+      _enviar('POST', ruta, cuerpo);
+  static Future<dynamic> patch(String ruta, [Object? cuerpo]) =>
+      _enviar('PATCH', ruta, cuerpo);
+  static Future<dynamic> put(String ruta, [Object? cuerpo]) =>
+      _enviar('PUT', ruta, cuerpo);
+
+  static Future<dynamic> _enviar(String metodo, String ruta,
+      [Object? cuerpo]) async {
+    final uri = Uri.parse('$kApiUrl$ruta');
+    final headers = {
+      'Content-Type': 'application/json',
+      if (_token != null) 'Authorization': 'Bearer $_token',
+    };
+    final request = http.Request(metodo, uri)..headers.addAll(headers);
+    if (metodo != 'GET') request.body = jsonEncode(cuerpo ?? const {});
+
+    final http.Response respuesta;
+    try {
+      respuesta = await http.Response.fromStream(
+          await cliente.send(request).timeout(const Duration(seconds: 25)));
+    } on TimeoutException {
+      throw const ApiError(0, 'El servidor tardó demasiado. Intenta de nuevo.');
+    } catch (_) {
+      throw const ApiError(
+          0, 'No hay conexión con el servidor. Revisa tu internet.');
+    }
+
+    Object? json;
+    try {
+      json = jsonDecode(utf8.decode(respuesta.bodyBytes));
+    } catch (_) {
+      json = null;
+    }
+    final mapa = json is Map<String, dynamic> ? json : const <String, dynamic>{};
+
+    if (respuesta.statusCode == 401 && _token != null) {
+      // Token vencido o inválido: la sesión se cierra sola
+      await guardarToken(null);
+    }
+    if (respuesta.statusCode >= 400) {
+      throw ApiError(respuesta.statusCode,
+          mapa['mensaje']?.toString() ?? 'Error ${respuesta.statusCode}');
+    }
+    return mapa['data'];
+  }
+
+  /// Las imágenes que el backend guarda en la base llegan como
+  /// "/imagenes/12": se les pone delante el servidor.
+  static String imagen(String? url) {
+    if (url == null || url.isEmpty) return '';
+    if (url.startsWith('http')) return url;
+    return kApiUrl.replaceFirst(RegExp(r'/api$'), '') + url;
+  }
+}
