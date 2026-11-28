@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../models/documento.dart';
 import '../models/product.dart';
 import '../models/rol.dart';
 import '../services/api.dart';
@@ -98,6 +99,36 @@ class UserModel extends ChangeNotifier {
     _llenarDesde(data);
   }
 
+  /// Crear cuenta, paso 1: el backend guarda los datos y envía un código de
+  /// 6 dígitos al correo (la cuenta aún no existe).
+  Future<void> solicitarRegistro({
+    required String nombre,
+    required String email,
+    required String telefono,
+    required String contrasena,
+    String? tipoDocumento,
+    String documento = '',
+  }) =>
+      Api.post('/auth/registro/solicitar', {
+        'correo': email.trim().toLowerCase(),
+        'contrasena': contrasena,
+        'nombre': nombre.trim(),
+        if (tipoDocumentoParaBackend(tipoDocumento) != null)
+          'tipo_documento': tipoDocumentoParaBackend(tipoDocumento),
+        if (documento.trim().isNotEmpty) 'documento': documento.trim(),
+        if (telefono.trim().isNotEmpty) 'telefono': telefono.trim(),
+      });
+
+  /// Paso 2: con el código del correo se crea la cuenta y queda la sesión abierta.
+  Future<void> confirmarRegistro(String email, String codigo) async {
+    final data = await Api.post('/auth/registro/verificar', {
+      'correo': email.trim().toLowerCase(),
+      'codigo': codigo.trim(),
+    }) as Map<String, dynamic>;
+    await Api.guardarToken(data['token'] as String?);
+    _llenarDesde(data);
+  }
+
   /// Al abrir la app: si quedó una sesión guardada, la retoma con los datos
   /// del backend. false = hay que iniciar sesión (o no hay conexión).
   Future<bool> restaurarSesion() async {
@@ -117,7 +148,7 @@ class UserModel extends ChangeNotifier {
     nombre = (u['nombre'] as String?)?.trim() ?? '';
     email = (u['correo'] as String?) ?? '';
     telefono = (u['telefono'] as String?) ?? '';
-    tipoDocumento = u['tipo_documento'] as String?;
+    tipoDocumento = codigoDeTipoBackend(u['tipo_documento'] as String?);
     documento = (u['documento'] as String?) ?? '';
     if (nombre.isEmpty) nombre = _nombreDesdeCorreo(email);
     rolesBackend = [

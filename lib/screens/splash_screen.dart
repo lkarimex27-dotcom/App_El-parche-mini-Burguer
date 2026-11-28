@@ -423,7 +423,8 @@ class _SplashScreenState extends State<SplashScreen>
 
     final botonBottom = padding.bottom + max(24.0, alto * 0.05);
     final logoTopFinal = padding.top + alto * 0.06;
-    final botonAncho = min(240.0, ancho - 64.0);
+    // En el primer cuadro Android puede dar ancho 0: sin el max quedaba negativo
+    final botonAncho = max(0.0, min(240.0, ancho - 64.0));
 
     double logoAncho = min(ancho * 0.66, alto * 0.30).clamp(150.0, 300.0);
     double espacio = 32;
