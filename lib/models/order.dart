@@ -116,6 +116,9 @@ class OrderLine {
   /// Opciones elegidas (queso/tocineta, pollo/cerdo, sabor…).
   final Map<String, String> opciones;
 
+  /// Indicaciones para cocina («Sin cebolla · bien asada»).
+  final String nota;
+
   const OrderLine({
     required this.productId,
     required this.nombre,
@@ -127,6 +130,7 @@ class OrderLine {
     this.salsas = const [],
     this.adiciones = const [],
     this.opciones = const {},
+    this.nota = '',
   });
 
   int get precioExtras => sumaExtras(salsas) + sumaExtras(adiciones);

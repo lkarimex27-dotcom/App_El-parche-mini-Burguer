@@ -268,6 +268,7 @@ class OrdersModel extends ChangeNotifier {
                   'salsas': linea.salsas.map(_extraAJson).toList(),
                   'adiciones': linea.adiciones.map(_extraAJson).toList(),
                   'opciones': linea.opciones,
+                  'nota': linea.nota,
                 })
             .toList(),
         'subtotal': pedido.subtotal,
@@ -304,6 +305,7 @@ class OrdersModel extends ChangeNotifier {
         salsas: _extrasDesdeJson(linea['salsas']),
         adiciones: _extrasDesdeJson(linea['adiciones']),
         opciones: Map<String, String>.from(linea['opciones'] as Map),
+        nota: linea['nota'] as String? ?? '',
       );
     }).toList();
     final historial = (dato['historial'] as List<dynamic>).map((valor) {

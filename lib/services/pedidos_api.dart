@@ -86,6 +86,7 @@ Order pedidoDesdeBackend(Map<String, dynamic> p, {String? domiciliario}) {
       precioBase: unitario - sumaExtras(adiciones),
       salsas: [for (final s in (detalle['salsas'] as List? ?? const [])) Extra('s_$s', s.toString())],
       adiciones: adiciones,
+      nota: (detalle['nota'] ?? '').toString(),
     ));
   }
 

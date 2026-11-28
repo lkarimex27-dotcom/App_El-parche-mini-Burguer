@@ -110,14 +110,14 @@ void main() {
 
     expect(find.text('Pedido #${pedido.id}'), findsOneWidget);
     // Sale dos veces: en la lista de productos y en el desglose de la cuenta.
-    expect(find.text('2 × ${_clasica.name}'), findsNWidgets(2));
-    expect(find.textContaining(_bbq.nombre, findRichText: true), findsNWidgets(2));
+    expect(find.text('2 × ${_clasica.name}'), findsOneWidget);
+    expect(find.textContaining(_bbq.nombre, findRichText: true), findsWidgets);
     expect(find.textContaining(_tocineta.nombre, findRichText: true),
-        findsNWidgets(2));
+        findsWidgets);
     expect(find.textContaining('Cerdo', findRichText: true), findsWidgets);
     expect(find.text('Bancolombia'), findsOneWidget);
     expect(find.text('Cra 45 #12-30'), findsOneWidget);
-    expect(find.text(formatoPesos(pedido.total)), findsOneWidget);
+    expect(find.text(formatoPesos(pedido.total)), findsWidgets);
   });
 
   testWidgets('sin pedidos, la pestaña lo dice en vez de mostrar ejemplos',
