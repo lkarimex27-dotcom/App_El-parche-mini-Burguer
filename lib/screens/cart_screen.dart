@@ -553,31 +553,6 @@ class _CarritoVacio extends StatelessWidget {
   }
 }
 
-class _QtyButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _QtyButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(100),
-      child: Container(
-        width: 28,
-        height: 28,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.crema2,
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(color: AppColors.borde),
-        ),
-        child: Icon(icon, size: 15, color: AppColors.carbon),
-      ),
-    );
-  }
-}
-
 class _SummaryRow extends StatelessWidget {
   final String label;
   final int value;
