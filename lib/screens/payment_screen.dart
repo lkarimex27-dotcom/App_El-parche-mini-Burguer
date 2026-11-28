@@ -8,9 +8,11 @@ import '../models/order.dart';
 import '../models/precio.dart';
 import '../services/api.dart';
 import '../services/pedidos_api.dart';
+import '../services/validar_comprobante.dart';
 import '../state/app_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/logo_pago.dart';
 import '../widgets/primary_button.dart';
 
 enum _MetodoPago { efectivo, nequi, bancolombia }
@@ -65,6 +67,16 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Uint8List? _comprobanteBytes;
   bool _cargando = false;
   bool _enviando = false;
+
+  /// Paso del pedido, como en la web: 0 Entrega, 1 Pago, 2 Revisión.
+  int _paso = 0;
+
+  /// El pedido lo recibe otra persona: se escriben su nombre y su teléfono.
+  bool _otraPersona = false;
+
+  /// Revisando si la imagen parece un comprobante; y si se usó una que no.
+  bool _revisando = false;
+  bool _dudoso = false;
 
   bool get _tieneComprobante => _comprobanteBytes != null;
 
@@ -243,15 +255,49 @@ class _PaymentScreenState extends State<PaymentScreen> {
     }
   }
 
-  void _guardarComprobante(Uint8List bytes, String nombre) {
+  /// Como en la web: se lee la imagen y, si no parece un comprobante (banco,
+  /// valor, «transferencia exitosa»…), se avisa; el cliente puede usarla igual
+  /// y el pedido llega marcado para que el personal la revise con cuidado.
+  Future<void> _guardarComprobante(Uint8List bytes, String nombre) async {
     if (!mounted) return;
     if (_comoDataUrl(bytes, nombre).length > _maxComprobante) {
       _avisarError('La imagen es muy pesada. Elígela desde la Galería (se reduce sola) o toma una captura.');
       return;
     }
+    setState(() => _revisando = true);
+    final ok = await revisarComprobante(bytes);
+    if (!mounted) return;
+    setState(() => _revisando = false);
+    if (!ok) {
+      final usar = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          icon: const Icon(Icons.receipt_long_outlined, color: AppColors.tomate, size: 30),
+          title: Text('Esta imagen no parece un comprobante',
+              textAlign: TextAlign.center, style: AppTextStyles.heading(size: 16)),
+          content: Text(
+            'No encontramos datos de una transferencia en esta imagen (banco, valor, referencia o «transferencia exitosa»). '
+            'Sube la captura que te muestra Nequi o Bancolombia al terminar el pago.',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.body(size: 13),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Elegir otra imagen')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.mostaza),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Es mi comprobante, usarla'),
+            ),
+          ],
+        ),
+      );
+      if (usar != true || !mounted) return;
+    }
     setState(() {
       _comprobanteBytes = bytes;
       _comprobanteNombre = nombre;
+      _dudoso = !ok;
     });
   }
 
@@ -265,6 +311,18 @@ class _PaymentScreenState extends State<PaymentScreen> {
     setState(() {
       _comprobanteBytes = null;
       _comprobanteNombre = null;
+      _dudoso = false;
+    });
+  }
+
+  /// «Lo recibe otra persona»: se borran nombre y teléfono para escribir los
+  /// suyos; al quitarlo vuelven los de la cuenta (igual que en la web).
+  void _alternarOtraPersona(bool otra) {
+    final usuario = AppScope.usuarioSinEscuchar(context);
+    setState(() {
+      _otraPersona = otra;
+      _nombre.text = otra ? '' : usuario.nombre;
+      _telefono.text = otra ? '' : usuario.telefono;
     });
   }
 
@@ -284,8 +342,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
       );
   }
 
-  /// Lo que falta antes de enviar (null = listo).
-  String? _faltante() {
+  /// Lo que falta en cada paso (null = listo para seguir).
+  String? _faltaEn(int paso) => switch (paso) {
+        0 => _faltaEntrega(),
+        1 => _faltaPago(),
+        _ => _faltaEntrega() ?? _faltaPago(),
+      };
+
+  String? _faltaEntrega() {
     if (_nombre.text.trim().length < 2) return 'Escribe el nombre de quien recibe.';
     if (_telefono.text.replaceAll(RegExp(r'\D'), '').length < 7) {
       return 'Escribe un teléfono de contacto válido.';
@@ -297,6 +361,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
         return 'Todavía no tenemos la tarifa de domicilio para ${_barrio!.nombre}. Elige recoger en el local o escríbenos por WhatsApp.';
       }
     }
+    return null;
+  }
+
+  String? _faltaPago() {
     if (_pideAbono && !_metodo.esTransferencia) {
       return 'Los pedidos de \$150.000 o más se confirman con un abono del 50% por transferencia.';
     }
@@ -308,8 +376,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   /// Crea el pedido en el backend. Devuelve `true` al carrito para que se vacíe.
+  /// Continuar al siguiente paso (revisando el actual) o, en el último, enviar.
+  Future<void> _siguiente() async {
+    final falta = _faltaEn(_paso);
+    if (falta != null) {
+      _avisarError(falta);
+      return;
+    }
+    if (_paso < 2) {
+      setState(() => _paso++);
+      return;
+    }
+    await _confirmarPedido();
+  }
+
   Future<void> _confirmarPedido() async {
-    final falta = _faltante();
+    final falta = _faltaEn(2);
     if (falta != null) {
       _avisarError(falta);
       return;
@@ -328,6 +410,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             ? _comoDataUrl(_comprobanteBytes!, _comprobanteNombre ?? '')
             : null,
         valorTransferido: _metodo.esTransferencia ? int.tryParse(_valor.text) : null,
+        comprobanteDudoso: _dudoso,
         notas: _notas.text,
       );
       if (!mounted) return;
@@ -653,115 +736,351 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final metodos = [
-      (_MetodoPago.efectivo, Icons.payments_rounded, AppColors.verde,
-          _pideAbono ? 'No disponible desde \$150.000' : 'Pagas al recibir'),
-      (_MetodoPago.nequi, Icons.account_balance_wallet_rounded, AppColors.tomate,
-          'Transferencia + comprobante'),
-      (_MetodoPago.bancolombia, Icons.account_balance_rounded, AppColors.mostaza,
-          'Transferencia + comprobante'),
-    ];
-    return Scaffold(
-      backgroundColor: AppColors.crema,
-      appBar: AppBar(
+    const pasos = ['Entrega', 'Pago', 'Revisión'];
+    return PopScope(
+      // La flecha atrás vuelve al paso anterior; desde Entrega, al carrito
+      canPop: _paso == 0,
+      onPopInvokedWithResult: (salio, _) {
+        if (!salio && _paso > 0) setState(() => _paso--);
+      },
+      child: Scaffold(
         backgroundColor: AppColors.crema,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: AppColors.carbon),
-        title: Text('Finalizar pedido', style: AppTextStyles.heading(size: 17)),
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-              children: [
-                _titulo('¿Cómo lo recibes?'),
-                _entrega(),
-                if (_aDomicilio) ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _direccion,
-                    style: _textoCampo,
-                    minLines: 1,
-                    maxLines: 2,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: _campo('Dirección (calle, número, apto…)', Icons.home_rounded),
-                  ),
-                  const SizedBox(height: 10),
-                  _barrioSelector(),
-                  if (_barrio?.minutos != null && _barrio?.costo != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6, left: 4),
-                      child: Text('Llega en unos ${_barrio!.minutos} min después de salir de cocina.',
-                          style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
-                    ),
-                ],
-                _titulo('¿Quién lo recibe?'),
-                TextField(
-                  controller: _nombre,
-                  style: _textoCampo,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: _campo('Nombre', Icons.person_rounded),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _telefono,
-                  style: _textoCampo,
-                  keyboardType: TextInputType.phone,
-                  decoration: _campo('Teléfono', Icons.phone_rounded),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _notas,
-                  style: _textoCampo,
-                  maxLength: 300,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: _campo('Indicaciones (opcional)', Icons.sticky_note_2_rounded)
-                      .copyWith(counterText: ''),
-                ),
-                _titulo('¿Cómo pagas?'),
-                for (final (metodo, icono, color, detalle) in metodos) ...[
-                  _MetodoTile(
-                    icon: icono,
-                    color: color,
-                    title: metodo.nombre,
-                    subtitle: detalle,
-                    selected: _metodo == metodo,
-                    onTap: () => setState(() => _metodo = metodo),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                if (_metodo.esTransferencia) ...[
-                  _cuentasDelNegocio(),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _valor,
-                    style: _textoCampo,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: _campo('Valor transferido', Icons.attach_money_rounded),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_tieneComprobante) _vistaPrevia() else _zonaDeSubida(),
-                ],
-                const SizedBox(height: 18),
-                _resumen(),
-              ],
-            ),
+        appBar: AppBar(
+          backgroundColor: AppColors.crema,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          iconTheme: const IconThemeData(color: AppColors.carbon),
+          title: Text('Finalizar pedido', style: AppTextStyles.heading(size: 17)),
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(58),
+            child: _Pasos(pasos: pasos, actual: _paso, onIr: (p) {
+              if (p < _paso) setState(() => _paso = p);
+            }),
           ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
-              child: PrimaryButton(
-                label: _enviando ? 'Enviando pedido…' : 'Hacer pedido · ${formatoPesos(_total)}',
-                onPressed: _enviando ? null : _confirmarPedido,
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: ListView(
+                  key: ValueKey(_paso),
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                  children: switch (_paso) {
+                    0 => _pasoEntrega(),
+                    1 => _pasoPago(),
+                    _ => _pasoRevision(),
+                  },
+                ),
               ),
             ),
-          ),
-        ],
+            Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                boxShadow: [BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, -4))],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+                  child: Row(children: [
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Total', style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
+                        Text(formatoPesos(_total), style: AppTextStyles.heading(size: 19, color: AppColors.verde)),
+                      ],
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: PrimaryButton(
+                        label: _enviando
+                            ? 'Enviando pedido…'
+                            : _paso < 2
+                                ? 'Continuar'
+                                : 'Hacer pedido',
+                        onPressed: _enviando || _revisando ? null : _siguiente,
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  List<Widget> _pasoEntrega() => [
+        _titulo('¿Cómo lo recibes?'),
+        _entrega(),
+        if (_aDomicilio) ...[
+          const SizedBox(height: 12),
+          TextField(
+            controller: _direccion,
+            style: _textoCampo,
+            minLines: 1,
+            maxLines: 2,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: _campo('Dirección (calle, número, apto…)', Icons.home_rounded),
+          ),
+          const SizedBox(height: 10),
+          _barrioSelector(),
+          if (_barrio?.minutos != null && _barrio?.costo != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text('Llega en unos ${_barrio!.minutos} min después de salir de cocina.',
+                  style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
+            ),
+        ],
+        _titulo('¿Quién lo recibe?'),
+        // Como en la web: si lo recibe otra persona se escriben sus datos
+        Material(
+          color: _otraPersona ? AppColors.mostaza.withValues(alpha: 0.08) : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: _otraPersona ? AppColors.mostaza : AppColors.borde),
+          ),
+          child: SwitchListTile(
+            value: _otraPersona,
+            onChanged: _alternarOtraPersona,
+            activeThumbColor: AppColors.mostaza,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Text('El pedido lo recibe otra persona', style: AppTextStyles.body(size: 13.5, weight: FontWeight.w600)),
+            subtitle: Text('Escribe el nombre y el teléfono de quien lo recibe',
+                style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _nombre,
+          style: _textoCampo,
+          textCapitalization: TextCapitalization.words,
+          decoration: _campo(_otraPersona ? 'Nombre de quien recibe' : 'Nombre', Icons.person_rounded),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _telefono,
+          style: _textoCampo,
+          keyboardType: TextInputType.phone,
+          decoration: _campo(_otraPersona ? 'Teléfono de quien recibe' : 'Teléfono', Icons.phone_rounded),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _notas,
+          style: _textoCampo,
+          maxLength: 300,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: _campo('Indicaciones para la entrega (opcional)', Icons.sticky_note_2_rounded)
+              .copyWith(counterText: ''),
+        ),
+      ];
+
+  List<Widget> _pasoPago() => [
+        _titulo('¿Cómo pagas?'),
+        for (final metodo in _MetodoPago.values) ...[
+          _MetodoTile(
+            metodo: metodo.nombre,
+            subtitle: switch (metodo) {
+              _MetodoPago.efectivo => _pideAbono ? 'No disponible desde \$150.000' : 'Pagas al recibir tu pedido',
+              _ => 'Transferencia con código QR o llave',
+            },
+            selected: _metodo == metodo,
+            onTap: () => setState(() => _metodo = metodo),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (_metodo.esTransferencia) ...[
+          _cuentasDelNegocio(),
+          if (_metodo == _MetodoPago.bancolombia) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.borde),
+              ),
+              child: Column(children: [
+                Text('O escanea el QR desde la app de Bancolombia',
+                    textAlign: TextAlign.center, style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+                const SizedBox(height: 10),
+                Image.asset('assets/images/qr-bancolombia.png', height: 190),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: _valor,
+            style: _textoCampo,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: _campo(_pideAbono ? 'Valor transferido (mínimo el 50%)' : 'Valor transferido',
+                Icons.attach_money_rounded),
+          ),
+          const SizedBox(height: 12),
+          Text('Comprobante de la transferencia', style: AppTextStyles.heading(size: 13)),
+          const SizedBox(height: 8),
+          if (_revisando)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 26),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14)),
+              child: Column(children: [
+                const CircularProgressIndicator(valueColor: AlwaysStoppedAnimation(AppColors.mostaza)),
+                const SizedBox(height: 12),
+                Text('Revisando el comprobante…', style: AppTextStyles.body(size: 12.5)),
+              ]),
+            )
+          else if (_tieneComprobante)
+            _vistaPrevia()
+          else
+            _zonaDeSubida(),
+          if (_dudoso && _tieneComprobante)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('Lo revisaremos con cuidado: no parecía un comprobante.',
+                  style: AppTextStyles.body(size: 11.5, color: AppColors.tomate)),
+            ),
+        ],
+        const SizedBox(height: 18),
+        _resumen(),
+      ];
+
+  List<Widget> _pasoRevision() {
+    final carrito = AppScope.carritoSinEscuchar(context);
+    Widget tarjeta(IconData icono, String titulo, List<Widget> hijos, {int volverA = -1}) => Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.borde),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(icono, size: 18, color: AppColors.mostaza),
+              const SizedBox(width: 8),
+              Expanded(child: Text(titulo, style: AppTextStyles.heading(size: 14))),
+              if (volverA >= 0)
+                TextButton(
+                  onPressed: () => setState(() => _paso = volverA),
+                  child: Text('Cambiar', style: AppTextStyles.heading(size: 12, color: AppColors.mostaza)),
+                ),
+            ]),
+            const SizedBox(height: 6),
+            ...hijos,
+          ]),
+        );
+    Text dato(String texto, {bool suave = false}) =>
+        Text(texto, style: AppTextStyles.body(size: 13, color: suave ? AppColors.muted : AppColors.carbon));
+    return [
+      _titulo('Revisa tu pedido', ayuda: 'Así llega a la cocina. Si algo no está bien, cámbialo.'),
+      tarjeta(Icons.receipt_long_rounded, 'Productos', [
+        for (final l in carrito.lineas)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${l.cantidad} × ${l.product.name}', style: AppTextStyles.body(size: 13.5, weight: FontWeight.w600)),
+                  if (l.salsas.isNotEmpty) dato('Salsas: ${l.salsas.map((s) => s.nombre).join(', ')}', suave: true),
+                  if (l.adiciones.isNotEmpty)
+                    dato('Con: ${l.adiciones.map((a) => l.cantidadDe(a) > 1 ? '${l.cantidadDe(a)}× ${a.nombre}' : a.nombre).join(', ')}',
+                        suave: true),
+                  if (l.nota.isNotEmpty) dato('Para cocina: ${l.nota}', suave: true),
+                ]),
+              ),
+              Text(formatoPesos(l.total), style: AppTextStyles.body(size: 13, weight: FontWeight.w600)),
+            ]),
+          ),
+      ]),
+      tarjeta(_aDomicilio ? Icons.delivery_dining_rounded : Icons.storefront_rounded,
+          _aDomicilio ? 'Domicilio' : 'Recoges en el local', [
+        if (_aDomicilio) ...[
+          dato(_direccion.text.trim()),
+          dato('Barrio ${_barrio?.nombre ?? ''} · ${formatoPesos(_domicilio)}', suave: true),
+        ],
+        dato('Recibe: ${_nombre.text.trim()} · ${_telefono.text.trim()}${_otraPersona ? ' (otra persona)' : ''}'),
+        if (_notas.text.trim().isNotEmpty) dato(_notas.text.trim(), suave: true),
+      ], volverA: 0),
+      tarjeta(Icons.payments_outlined, 'Pago', [
+        Row(children: [
+          LogoPago(metodo: _metodo.nombre, tamano: 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: dato(_metodo.esTransferencia
+                ? '${_metodo.nombre} · transferiste ${formatoPesos(int.tryParse(_valor.text) ?? 0)}'
+                : 'Efectivo al recibir'),
+          ),
+        ]),
+        if (_metodo.esTransferencia && _tieneComprobante)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.memory(_comprobanteBytes!, height: 120, fit: BoxFit.contain),
+            ),
+          ),
+      ], volverA: 1),
+      const SizedBox(height: 14),
+      _resumen(),
+    ];
+  }
+}
+
+/// Los pasos del pedido arriba (como en la web): hecho, actual y pendiente.
+class _Pasos extends StatelessWidget {
+  final List<String> pasos;
+  final int actual;
+  final ValueChanged<int> onIr;
+  const _Pasos({required this.pasos, required this.actual, required this.onIr});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+      child: Row(children: [
+        for (var i = 0; i < pasos.length; i++) ...[
+          InkWell(
+            borderRadius: BorderRadius.circular(100),
+            onTap: () => onIr(i),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i <= actual ? AppColors.mostaza : Colors.white,
+                  border: Border.all(color: i <= actual ? AppColors.mostaza : AppColors.borde, width: 1.5),
+                ),
+                child: i < actual
+                    ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                    : Text('${i + 1}',
+                        style: AppTextStyles.heading(size: 12, color: i == actual ? Colors.white : AppColors.muted)),
+              ),
+              const SizedBox(width: 6),
+              Text(pasos[i],
+                  style: AppTextStyles.heading(
+                      size: 12, color: i <= actual ? AppColors.carbon : AppColors.muted)),
+            ]),
+          ),
+          if (i < pasos.length - 1)
+            Expanded(
+              child: Container(
+                height: 2,
+                margin: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: BoxDecoration(
+                  color: i < actual ? AppColors.mostaza : AppColors.borde,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+        ],
+      ]),
     );
   }
 }
@@ -889,17 +1208,13 @@ class _Pista extends StatelessWidget {
 }
 
 class _MetodoTile extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
+  final String metodo;
   final String subtitle;
   final bool selected;
   final VoidCallback onTap;
 
   const _MetodoTile({
-    required this.icon,
-    required this.color,
-    required this.title,
+    required this.metodo,
     required this.subtitle,
     required this.selected,
     required this.onTap,
@@ -909,47 +1224,29 @@ class _MetodoTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-              color: selected ? AppColors.mostaza : AppColors.borde,
-              width: 1.6),
+          color: selected ? AppColors.mostaza.withValues(alpha: 0.06) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: selected ? AppColors.mostaza : AppColors.borde, width: 1.6),
         ),
         child: Row(
           children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                  color: color, borderRadius: BorderRadius.circular(9)),
-              child: Icon(icon, color: Colors.white, size: 18),
-            ),
+            LogoPago(metodo: metodo),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: AppTextStyles.heading(size: 13)),
-                  Text(subtitle,
-                      style:
-                          AppTextStyles.body(size: 11, color: AppColors.muted)),
+                  Text(metodo, style: AppTextStyles.heading(size: 14)),
+                  Text(subtitle, style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
                 ],
               ),
             ),
-            Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: selected ? AppColors.mostaza : Colors.transparent,
-                border: Border.all(
-                    color: selected ? AppColors.mostaza : AppColors.borde,
-                    width: 1.6),
-              ),
-            ),
+            Icon(selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                color: selected ? AppColors.mostaza : AppColors.borde),
           ],
         ),
       ),

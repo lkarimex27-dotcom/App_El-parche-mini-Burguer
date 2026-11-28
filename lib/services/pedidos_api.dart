@@ -141,6 +141,7 @@ Future<Order> crearPedido({
   required String pago,
   String? comprobanteDataUrl,
   int? valorTransferido,
+  bool comprobanteDudoso = false,
   String? notas,
 }) async {
   final data = await Api.post('/pedidos', {
@@ -152,6 +153,8 @@ Future<Order> crearPedido({
     'pago': pago,
     if (comprobanteDataUrl != null) 'comprobante': comprobanteDataUrl,
     if (comprobanteDataUrl != null && valorTransferido != null) 'valor_pago': valorTransferido,
+    // No pareció un comprobante y el cliente lo envió igual: el panel lo avisa
+    if (comprobanteDataUrl != null && comprobanteDudoso) 'comprobante_dudoso': true,
     if (notas != null && notas.trim().isNotEmpty) 'notas': notas.trim(),
     'items': [
       for (final l in carrito.lineas)

@@ -84,9 +84,18 @@ void main() {
     return resultados;
   }
 
+  /// Toca «Continuar» (o «Hacer pedido» en el último paso).
+  Future<void> continuar(WidgetTester tester) async {
+    await tester.tap(find.byType(PrimaryButton));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('con transferencia pide el comprobante (galería o archivos)', (tester) async {
     backend();
     await abrirPago(tester);
+    await tester.tap(find.text('Recoger'));
+    await tester.pumpAndSettle();
+    await continuar(tester); // Entrega → Pago
 
     // En efectivo no se pide comprobante
     expect(find.text('Toca para subir tu comprobante'), findsNothing);
@@ -97,6 +106,9 @@ void main() {
     expect(find.text('02177586911'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('Toca para subir tu comprobante'), 200, scrollable: find.byType(Scrollable).first);
+    // Un poco más arriba, para que no quede debajo de la barra del total
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Toca para subir tu comprobante'));
     await tester.pumpAndSettle();
     expect(find.text('¿De dónde tomamos el comprobante?'), findsOneWidget);
@@ -108,6 +120,8 @@ void main() {
     final peticiones = backend();
     await abrirPago(tester);
     await tester.tap(find.text('Recoger'));
+    await tester.pumpAndSettle();
+    await continuar(tester);
     await tester.tap(find.text('Nequi'));
     await tester.pumpAndSettle();
 
@@ -140,7 +154,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Barrio Nuevo').last);
     await tester.pumpAndSettle();
-    expect(find.text('Hacer pedido · ${formatoPesos(subtotal + 5000)}'), findsOneWidget);
+    // El total de abajo ya suma la tarifa del barrio
+    expect(find.text(formatoPesos(subtotal + 5000)), findsWidgets);
   });
 
   testWidgets('para recoger en efectivo crea el pedido en el backend y vuelve al carrito', (tester) async {
@@ -150,8 +165,10 @@ void main() {
     await tester.tap(find.text('Recoger'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(PrimaryButton));
-    await tester.pumpAndSettle();
+    await continuar(tester); // Entrega → Pago (efectivo)
+    await continuar(tester); // Pago → Revisión
+    expect(find.text('Revisa tu pedido'), findsOneWidget);
+    await continuar(tester); // Hacer pedido
 
     final cuerpo = jsonDecode(peticiones.where((p) => p.method == 'POST').single.body) as Map;
     expect(cuerpo['tipo_entrega'], 'recoger');
@@ -163,6 +180,31 @@ void main() {
     ]);
     expect(resultados, [true]);
     expect(pedidos.pedidos.single.codigo, 'PED-0077');
+  });
+
+  testWidgets('si lo recibe otra persona, van su nombre y su teléfono', (tester) async {
+    final peticiones = backend();
+    await abrirPago(tester);
+    await tester.tap(find.text('Recoger'));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('El pedido lo recibe otra persona'), 150,
+        scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.text('El pedido lo recibe otra persona'));
+    await tester.pumpAndSettle();
+    // Se borran los datos de la cuenta para escribir los de quien recibe
+    expect(find.text('Ana Gómez'), findsNothing);
+    await tester.enterText(find.widgetWithText(TextField, 'Nombre de quien recibe'), 'Carlos Ruiz');
+    await tester.enterText(find.widgetWithText(TextField, 'Teléfono de quien recibe'), '3109876543');
+
+    await continuar(tester);
+    await continuar(tester);
+    expect(find.textContaining('(otra persona)'), findsOneWidget);
+    await continuar(tester);
+
+    final cuerpo = jsonDecode(peticiones.where((p) => p.method == 'POST').single.body) as Map;
+    expect(cuerpo['nombre'], 'Carlos Ruiz');
+    expect(cuerpo['telefono'], '3109876543');
   });
 
   testWidgets('el detalle ya no pide tamaño ni mitad y mitad', (tester) async {
