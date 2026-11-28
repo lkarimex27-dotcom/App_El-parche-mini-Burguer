@@ -51,7 +51,7 @@ OrderStatus estadoDesdeBackend(String? estado, {String? tipoEntrega, String? est
 String codigoPedido(int id) => 'PED-${id.toString().padLeft(4, '0')}';
 
 /// Un pedido del backend como lo muestra la app.
-Order pedidoDesdeBackend(Map<String, dynamic> p) {
+Order pedidoDesdeBackend(Map<String, dynamic> p, {String? domiciliario}) {
   final id = (p['id_pedido'] as num).toInt();
   final tipo = p['tipo_entrega']?.toString();
   Product? delMenu(String nombre) {
@@ -116,6 +116,10 @@ Order pedidoDesdeBackend(Map<String, dynamic> p) {
     direccion: tipo == 'domicilio' ? p['direccion_entrega']?.toString() : null,
     note: rechazo == null || rechazo.isEmpty ? null : rechazo,
     historial: historial.isEmpty ? null : historial,
+    idBackend: id,
+    estadoPago: p['estado_pago']?.toString(),
+    abono: (p['abono'] as num? ?? 0).round(),
+    domiciliarioId: domiciliario,
   );
 }
 
@@ -160,4 +164,29 @@ Future<Order> crearPedido({
     ],
   }) as Map;
   return pedidoDesdeBackend(data.cast<String, dynamic>());
+}
+
+/// Los domicilios que le tocan al repartidor: los que van en camino o se
+/// preparan (para saber qué viene) y los entregados recientes (su historial).
+/// El backend no asigna repartidor: todos ven los domicilios del negocio.
+Future<List<Order>> entregasDelRepartidor(String correo) async {
+  const activos = ['Confirmado', 'En cocina', 'En camino'];
+  final pedidos = [
+    for (final p in await Api.lista('/pedidos'))
+      if (p['tipo_entrega'] == 'domicilio' &&
+          (activos.contains(p['estado']) || p['estado'] == 'Entregado'))
+        pedidoDesdeBackend(p, domiciliario: correo),
+  ]..sort((a, b) => b.fecha.compareTo(a.fecha));
+  final entregados = pedidos.where((p) => p.status == OrderStatus.entregado).take(40).toSet();
+  return [for (final p in pedidos) if (p.status != OrderStatus.entregado || entregados.contains(p)) p];
+}
+
+/// El repartidor entrega y cobra lo que faltaba: el efectivo recibido o la foto
+/// del comprobante. El backend deja el pedido «Entregado» y «Pagado».
+Future<void> entregarEnBackend(Order pedido, {int? efectivo, String? fotoDataUrl}) async {
+  if (pedido.idBackend == null) throw const ApiError(0, 'Este pedido no está en el servidor.');
+  await Api.post('/pedidos/${pedido.idBackend}/entrega', {
+    if (efectivo != null) 'efectivo': efectivo,
+    if (fotoDataUrl != null) 'foto': fotoDataUrl,
+  });
 }

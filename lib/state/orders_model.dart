@@ -132,6 +132,24 @@ class OrdersModel extends ChangeNotifier {
     unawaited(_guardar());
   }
 
+  /// Repartidor: los domicilios del negocio (en camino, en cocina y
+  /// entregados recientes) con su estado real.
+  Future<void> cargarEntregas(String correo) async {
+    final entregas = await entregasDelRepartidor(correo);
+    _pedidos
+      ..clear()
+      ..addAll(entregas);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Repartidor: entrega y cobra en el backend; aquí queda entregado y pagado.
+  Future<void> entregarYCobrar(Order pedido, {int? efectivo, String? fotoDataUrl}) async {
+    await entregarEnBackend(pedido, efectivo: efectivo, fotoDataUrl: fotoDataUrl);
+    pedido.estadoPago = 'Pagado';
+    cambiarEstado(pedido, OrderStatus.entregado);
+  }
+
   /// Un pedido recién creado en el backend: va de primero.
   void agregarDelBackend(Order pedido) {
     _pedidos.removeWhere((p) => p.id == pedido.id);
@@ -247,6 +265,10 @@ class OrdersModel extends ChangeNotifier {
         'direccion': pedido.direccion,
         'comprobante': pedido.comprobante,
         'note': pedido.note,
+        'idBackend': pedido.idBackend,
+        'estadoPago': pedido.estadoPago,
+        'abono': pedido.abono,
+        'domiciliarioId': pedido.domiciliarioId,
         'historial': pedido.historial
             .map((evento) => {
                   'fecha': evento.fecha.toIso8601String(),
@@ -293,7 +315,11 @@ class OrdersModel extends ChangeNotifier {
       direccion: dato['direccion'] as String?,
       comprobante: dato['comprobante'] as String?,
       note: dato['note'] as String?,
-      historial: List.unmodifiable(historial),
+      idBackend: dato['idBackend'] as int?,
+      estadoPago: dato['estadoPago'] as String?,
+      abono: dato['abono'] as int? ?? 0,
+      domiciliarioId: dato['domiciliarioId'] as String?,
+      historial: historial,
     );
   }
 

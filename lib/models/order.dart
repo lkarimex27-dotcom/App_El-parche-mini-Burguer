@@ -212,6 +212,12 @@ class Order {
   /// Lo que le ha pasado al pedido, del más viejo al más nuevo.
   final List<OrderEvento> historial;
 
+  /// Del backend: su id (para las rutas /pedidos/:id), el estado del pago
+  /// (Pendiente, Abonado, Pagado…) y lo abonado por adelantado.
+  final int? idBackend;
+  String? estadoPago;
+  final int abono;
+
   Order({
     required this.id,
     required this.fecha,
@@ -229,6 +235,9 @@ class Order {
     this.comprobante,
     this.note,
     this.novedad,
+    this.idBackend,
+    this.estadoPago,
+    this.abono = 0,
     List<OrderEvento>? historial,
   }) : historial = historial ??
             [
@@ -262,8 +271,19 @@ class Order {
         comprobante: comprobante,
         note: note,
         novedad: novedad,
+        idBackend: idBackend,
+        estadoPago: estadoPago,
+        abono: abono,
         historial: historial,
       );
+
+  /// Lo que el repartidor debe cobrar al entregar (como lo calcula el backend):
+  /// nada si ya está pagado; si hubo abono, el resto; si no, todo.
+  int get porCobrar => switch (estadoPago) {
+        'Pagado' => 0,
+        'Abonado' => (total - (abono > 0 ? abono : (total / 2).ceil())).clamp(0, total),
+        _ => total,
+      };
 
   /// Los pedidos grandes esperan el visto bueno del administrador antes
   /// de generar la orden de producción.

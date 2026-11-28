@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../models/business_info.dart';
 import '../../models/order.dart';
 import '../../models/precio.dart';
+import '../../services/api.dart';
 import '../../services/enlaces.dart';
 import '../../state/app_scope.dart';
 import '../../state/orders_model.dart';
@@ -52,6 +53,9 @@ class _EstadoActual extends StatelessWidget {
   const _EstadoActual({required this.pedido, required this.pedidos});
 
   OrderStatus? get siguiente {
+    if (pedido.idBackend != null) {
+      return pedido.status == OrderStatus.enCamino ? OrderStatus.entregado : null;
+    }
     switch (pedido.status) {
       case OrderStatus.listo:
         return OrderStatus.enLocal;
@@ -108,6 +112,18 @@ class _EstadoActual extends StatelessWidget {
   }
 
   Future<void> _avanzar(BuildContext context, OrderStatus paso) async {
+    if (pedido.idBackend != null) {
+      final entregado = await showDialog<bool>(
+        context: context,
+        builder: (_) => _CobroDialog(pedido: pedido, pedidos: pedidos),
+      );
+      if (entregado == true && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Pedido ${pedido.codigo} entregado y cobrado.')),
+        );
+      }
+      return;
+    }
     if (paso != OrderStatus.entregado) {
       pedidos.cambiarEstado(pedido, paso);
       if (context.mounted) {
@@ -394,7 +410,20 @@ class _PagoPedido extends StatelessWidget {
                           contraentrega ? AppColors.tomate : AppColors.carbon)),
             ],
           ),
-          if (contraentrega) ...[
+          if (pedido.idBackend != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                    child: Text('Por cobrar al entregar',
+                        style: AppTextStyles.body(size: 12, color: AppColors.muted))),
+                Text(pedido.porCobrar == 0 ? 'Ya está pagado' : formatoPesos(pedido.porCobrar),
+                    style: AppTextStyles.heading(
+                        size: 13,
+                        color: pedido.porCobrar == 0 ? AppColors.verde : AppColors.tomate)),
+              ],
+            ),
+          ] else if (contraentrega) ...[
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -468,5 +497,111 @@ class _Novedad extends StatelessWidget {
     if (!context.mounted || novedad == null) return;
     AppScope.pedidosSinEscuchar(context).reportarNovedad(pedido, novedad);
     await Enlaces.llamar(context);
+  }
+}
+
+/// Confirmar la entrega de un pedido del backend: si falta cobrar, se escribe
+/// el efectivo recibido (al menos lo que se debe). El backend lo deja
+/// «Entregado» y «Pagado» en una sola operación.
+class _CobroDialog extends StatefulWidget {
+  final Order pedido;
+  final OrdersModel pedidos;
+  const _CobroDialog({required this.pedido, required this.pedidos});
+
+  @override
+  State<_CobroDialog> createState() => _CobroDialogState();
+}
+
+class _CobroDialogState extends State<_CobroDialog> {
+  late final _efectivo = TextEditingController(
+      text: widget.pedido.porCobrar > 0 ? widget.pedido.porCobrar.toString() : '');
+  String? _error;
+  bool _enviando = false;
+
+  @override
+  void dispose() {
+    _efectivo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmar() async {
+    final debe = widget.pedido.porCobrar;
+    final recibido = int.tryParse(_efectivo.text) ?? 0;
+    if (debe > 0 && recibido < debe) {
+      setState(() => _error = 'Debes cobrar al menos ${formatoPesos(debe)}.');
+      return;
+    }
+    setState(() {
+      _enviando = true;
+      _error = null;
+    });
+    try {
+      await widget.pedidos.entregarYCobrar(widget.pedido, efectivo: debe > 0 ? recibido : null);
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final debe = widget.pedido.porCobrar;
+    final recibido = int.tryParse(_efectivo.text) ?? 0;
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text('Confirmar entrega', style: AppTextStyles.heading(size: 18)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            debe == 0
+                ? 'El pedido ${widget.pedido.codigo} ya está pagado. Confirma que lo entregaste.'
+                : 'Cobra ${formatoPesos(debe)} al entregar el pedido ${widget.pedido.codigo}.',
+            style: AppTextStyles.body(size: 13.5),
+          ),
+          if (debe > 0) ...[
+            const SizedBox(height: 14),
+            TextField(
+              controller: _efectivo,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (_) => setState(() {}),
+              style: AppTextStyles.heading(size: 20),
+              decoration: InputDecoration(
+                labelText: 'Efectivo recibido',
+                prefixText: '\$ ',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+            if (recibido > debe)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text('Devuelves ${formatoPesos(recibido - debe)}',
+                    style: AppTextStyles.heading(size: 13, color: AppColors.verde)),
+              ),
+          ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(_error!, style: AppTextStyles.body(size: 12.5, color: AppColors.tomate)),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _enviando ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.tomate),
+          onPressed: _enviando ? null : _confirmar,
+          child: Text(_enviando ? 'Confirmando…' : 'Entregado'),
+        ),
+      ],
+    );
   }
 }
