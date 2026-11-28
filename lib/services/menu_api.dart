@@ -9,9 +9,9 @@ import 'api.dart';
 /// así que un producto agotado deja de aparecer solo.
 /// Si no hay conexión, la app sigue con el menú de respaldo.
 Future<bool> cargarMenuDelBackend() async {
-  final List datos;
+  final List<Map<String, dynamic>> datos;
   try {
-    datos = await Api.get('/catalogo') as List;
+    datos = await Api.lista('/catalogo');
   } on ApiError {
     return false;
   }
@@ -19,8 +19,7 @@ Future<bool> cargarMenuDelBackend() async {
   final productos = <Product>[];
   final salsas = <Extra>[];
   final adiciones = <Extra>[];
-  for (final d in datos.whereType<Map>()) {
-    final item = d.cast<String, dynamic>();
+  for (final item in datos) {
     final nombre = (item['nombre'] ?? '').toString().trim();
     final categoria = (item['categoria'] ?? '').toString().trim();
     final precio = (item['precio'] as num?)?.round() ?? 0;

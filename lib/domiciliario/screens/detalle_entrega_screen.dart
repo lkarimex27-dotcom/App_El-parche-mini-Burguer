@@ -25,7 +25,7 @@ class DetalleEntregaScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.carbon),
-        title: Text('Entrega #${pedido.id}',
+        title: Text('Entrega ${pedido.codigo}',
             style: AppTextStyles.heading(size: 16)),
       ),
       body: ListView(
@@ -112,7 +112,7 @@ class _EstadoActual extends StatelessWidget {
       pedidos.cambiarEstado(pedido, paso);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Pedido #${pedido.id}: ${paso.label}')),
+          SnackBar(content: Text('Pedido ${pedido.codigo}: ${paso.label}')),
         );
       }
       return;
@@ -128,7 +128,7 @@ class _EstadoActual extends StatelessWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(confirmada
-            ? 'Pedido #${pedido.id} entregado.'
+            ? 'Pedido ${pedido.codigo} entregado.'
             : 'Código incorrecto. Verifica con el cliente.'),
       ),
     );

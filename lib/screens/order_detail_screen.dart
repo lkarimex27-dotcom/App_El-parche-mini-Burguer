@@ -25,7 +25,7 @@ class OrderDetailScreen extends StatelessWidget {
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.carbon),
         title:
-            Text('Pedido #${order.id}', style: AppTextStyles.heading(size: 15)),
+            Text('Pedido ${order.codigo}', style: AppTextStyles.heading(size: 15)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
@@ -121,7 +121,7 @@ class OrderDetailScreen extends StatelessWidget {
           _Tarjeta(
             titulo: 'Pago y entrega',
             hijos: [
-              _Fila(label: 'N° de pedido', value: '#${order.id}'),
+              _Fila(label: 'N° de pedido', value: order.codigo),
               const SizedBox(height: 6),
               _Fila(label: 'Estado', value: order.status.label),
               const SizedBox(height: 6),

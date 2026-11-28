@@ -24,6 +24,11 @@ void main() {
   void backend({List<String>? roles, bool provisional = false}) {
     Api.cliente = MockClient((request) async {
       peticiones.add(request);
+      // Lo demás que piden las pantallas al abrir (pedidos, barrios…): listas vacías
+      if (!request.url.path.endsWith('/auth/login')) {
+        return http.Response(jsonEncode({'ok': true, 'data': []}), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      }
       if (roles == null) {
         return http.Response(
             jsonEncode({'ok': false, 'mensaje': 'Correo o contraseña incorrectos'}), 401,
@@ -93,8 +98,8 @@ void main() {
     backend(roles: ['CLIENTE']);
     final usuario = await entrar(tester);
 
-    final cuerpo = jsonDecode(peticiones.single.body) as Map;
-    expect(peticiones.single.url.path, endsWith('/auth/login'));
+    final login = peticiones.where((p) => p.url.path.endsWith('/auth/login')).single;
+    final cuerpo = jsonDecode(login.body) as Map;
     expect(cuerpo, {'correo': 'ana@parche.co', 'contrasena': 'Clave12345'});
     expect(Api.tieneSesion, isTrue);
     expect(usuario.nombre, 'Ana Gómez');

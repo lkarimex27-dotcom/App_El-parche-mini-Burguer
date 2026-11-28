@@ -189,7 +189,7 @@ class _TarjetaPedido extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       principal == null
-                          ? '#${pedido.id}'
+                          ? pedido.codigo
                           : '${principal.cantidad} × ${principal.nombre}'
                               '${otros > 0 ? ' +$otros' : ''}',
                       maxLines: 1,
@@ -199,7 +199,7 @@ class _TarjetaPedido extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '#${pedido.id} · ${pedido.fechaTexto} · ${pedido.metodoPago}',
+                      '${pedido.codigo} · ${pedido.fechaTexto} · ${pedido.metodoPago}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style:

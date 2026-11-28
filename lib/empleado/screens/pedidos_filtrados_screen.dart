@@ -73,7 +73,7 @@ class _Tarjeta extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text('Pedido #${pedido.id}',
+                child: Text('Pedido ${pedido.codigo}',
                     style: AppTextStyles.heading(
                         size: 13.5, color: AppColors.texto(context))),
               ),

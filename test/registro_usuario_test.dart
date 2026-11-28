@@ -123,8 +123,8 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Crear cuenta'));
     await tester.pumpAndSettle();
 
-    expect(peticiones.last.url.path, endsWith('/auth/registro/verificar'));
-    expect(jsonDecode(peticiones.last.body), {'correo': 'andres.gomez@correo.com', 'codigo': '123456'});
+    final verificar = peticiones.where((p) => p.url.path.endsWith('/auth/registro/verificar')).single;
+    expect(jsonDecode(verificar.body), {'correo': 'andres.gomez@correo.com', 'codigo': '123456'});
     expect(Api.tieneSesion, isTrue);
     expect(usuario.tipoDocumento, 'C.C.');
     expect(usuario.nombre, 'Andrés Gómez Ruiz');

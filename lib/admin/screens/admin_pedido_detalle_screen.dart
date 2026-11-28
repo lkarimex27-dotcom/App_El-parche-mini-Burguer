@@ -37,7 +37,7 @@ class AdminPedidoDetalleScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.carbon),
-        title: Text('Pedido #${pedido.id}',
+        title: Text('Pedido ${pedido.codigo}',
             style: AppTextStyles.heading(size: 16)),
       ),
       body: ListView(
@@ -185,7 +185,7 @@ class AdminPedidoDetalleScreen extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     pedidos.cambiarEstado(pedido, OrderStatus.aprobado);
     avisarExitoEn(messenger,
-        'Pedido #${pedido.id} aprobado. Ya puede pasar a producción.');
+        'Pedido ${pedido.codigo} aprobado. Ya puede pasar a producción.');
   }
 
   Future<void> _rechazar(BuildContext context, OrdersModel pedidos) async {
@@ -195,7 +195,7 @@ class AdminPedidoDetalleScreen extends StatelessWidget {
 
     final messenger = ScaffoldMessenger.of(context);
     pedidos.cambiarEstado(pedido, OrderStatus.rechazado, nota: motivo);
-    avisarExitoEn(messenger, 'Pedido #${pedido.id} rechazado.');
+    avisarExitoEn(messenger, 'Pedido ${pedido.codigo} rechazado.');
   }
 
   /// Rechazar sin decir por qué deja al cliente sin explicación, así que
@@ -281,7 +281,7 @@ class _SiguientePaso extends StatelessWidget {
       onPressed: () {
         final messenger = ScaffoldMessenger.of(context);
         pedidos.cambiarEstado(pedido, siguiente);
-        avisarExitoEn(messenger, 'Pedido #${pedido.id}: ${siguiente.label}');
+        avisarExitoEn(messenger, 'Pedido ${pedido.codigo}: ${siguiente.label}');
       },
     );
   }

@@ -220,7 +220,7 @@ class _PedidoAsignado extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text('Pedido #${pedido.id}',
+                    child: Text('Pedido ${pedido.codigo}',
                         style: AppTextStyles.heading(size: 13.5)),
                   ),
                   EstadoEntregaBadge(estado: pedido.status),

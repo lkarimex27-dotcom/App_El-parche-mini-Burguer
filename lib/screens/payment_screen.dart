@@ -1,17 +1,45 @@
-import 'dart:typed_data';
-import '../models/precio.dart';
+import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import '../models/order.dart';
+import '../models/precio.dart';
+import '../services/api.dart';
+import '../services/pedidos_api.dart';
 import '../state/app_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/primary_button.dart';
 
-enum _MetodoPago { nequi, bancolombia }
+enum _MetodoPago { efectivo, nequi, bancolombia }
 
+extension on _MetodoPago {
+  String get nombre => switch (this) {
+        _MetodoPago.efectivo => 'Efectivo',
+        _MetodoPago.nequi => 'Nequi',
+        _MetodoPago.bancolombia => 'Bancolombia',
+      };
+  bool get esTransferencia => this != _MetodoPago.efectivo;
+}
+
+/// Las cuentas del negocio (las mismas de la página web).
+const _cuentas = [
+  ('Bancolombia · ahorros', '02177586911', 'Zuleima Ochoa Ochoa'),
+  ('Llave 1', '1044501637', 'Ron Bedoya P'),
+  ('Llave 2', '1035222927', 'Zuleima Ochoa'),
+];
+
+/// El comprobante viaja dentro del pedido como imagen en texto: el backend
+/// acepta hasta 900.000 caracteres.
+const _maxComprobante = 900000;
+
+/// Finalizar pedido: cómo se recibe, quién lo recibe, cómo se paga y el
+/// total real (con la tarifa del barrio). El pedido se crea en el backend,
+/// que vuelve a calcular todo y aplica las reglas del negocio.
 class PaymentScreen extends StatefulWidget {
+  /// Subtotal del carrito (sin domicilio): el domicilio sale del barrio.
   final int total;
   const PaymentScreen({super.key, required this.total});
 
@@ -20,13 +48,85 @@ class PaymentScreen extends StatefulWidget {
 }
 
 class _PaymentScreenState extends State<PaymentScreen> {
-  _MetodoPago _metodo = _MetodoPago.nequi;
+  bool _aDomicilio = true;
+  _MetodoPago _metodo = _MetodoPago.efectivo;
+
+  final _nombre = TextEditingController();
+  final _telefono = TextEditingController();
+  final _direccion = TextEditingController();
+  final _notas = TextEditingController();
+  final _valor = TextEditingController();
+
+  List<Barrio>? _barrios;
+  String? _errorBarrios;
+  Barrio? _barrio;
 
   String? _comprobanteNombre;
   Uint8List? _comprobanteBytes;
   bool _cargando = false;
+  bool _enviando = false;
 
   bool get _tieneComprobante => _comprobanteBytes != null;
+
+  int get _subtotal => AppScope.carritoSinEscuchar(context).subtotal;
+  int get _domicilio => _aDomicilio ? (_barrio?.costo ?? 0) : 0;
+  int get _total => _subtotal + _domicilio;
+
+  /// Desde $150.000 se confirma con un abono del 50% por transferencia.
+  bool get _pideAbono => _total >= kMontoAprobacion;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final usuario = AppScope.usuarioSinEscuchar(context);
+      _nombre.text = usuario.nombre;
+      _telefono.text = usuario.telefono;
+      _direccion.text = usuario.direccionPrincipal?.detalle ?? '';
+      _ajustarValor();
+      _cargarBarrios();
+    });
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_nombre, _telefono, _direccion, _notas, _valor]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _cargarBarrios() async {
+    setState(() => _errorBarrios = null);
+    try {
+      final barrios = await cargarBarrios();
+      if (!mounted) return;
+      setState(() => _barrios = barrios);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _errorBarrios = e.mensaje);
+    }
+  }
+
+  /// Lo que se transfiere: el total, o la mitad cuando el pedido pide abono.
+  void _ajustarValor() {
+    final valor = _pideAbono ? (_total / 2).ceil() : _total;
+    _valor.text = valor.toString();
+  }
+
+  void _elegirEntrega(bool aDomicilio) {
+    setState(() {
+      _aDomicilio = aDomicilio;
+      _ajustarValor();
+    });
+  }
+
+  void _elegirBarrio(Barrio? barrio) {
+    setState(() {
+      _barrio = barrio;
+      _ajustarValor();
+    });
+  }
 
   /// Pregunta de dónde sacar la imagen: galería o archivos.
   Future<void> _elegirOrigen() async {
@@ -90,9 +190,12 @@ class _PaymentScreenState extends State<PaymentScreen> {
   Future<void> _desdeGaleria() async {
     setState(() => _cargando = true);
     try {
+      // Reducida para que quepa en el pedido (y suba rápido con datos móviles)
       final foto = await ImagePicker().pickImage(
         source: ImageSource.gallery,
-        imageQuality: 85,
+        maxWidth: 1000,
+        maxHeight: 1600,
+        imageQuality: 70,
       );
       if (foto == null) return;
       _guardarComprobante(await foto.readAsBytes(), foto.name);
@@ -118,10 +221,20 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   void _guardarComprobante(Uint8List bytes, String nombre) {
     if (!mounted) return;
+    if (_comoDataUrl(bytes, nombre).length > _maxComprobante) {
+      _avisarError('La imagen es muy pesada. Elígela desde la Galería (se reduce sola) o toma una captura.');
+      return;
+    }
     setState(() {
       _comprobanteBytes = bytes;
       _comprobanteNombre = nombre;
     });
+  }
+
+  String _comoDataUrl(Uint8List bytes, String nombre) {
+    final n = nombre.toLowerCase();
+    final tipo = n.endsWith('.png') ? 'png' : n.endsWith('.webp') ? 'webp' : 'jpeg';
+    return 'data:image/$tipo;base64,${base64Encode(bytes)}';
   }
 
   void _quitarComprobante() {
@@ -138,27 +251,69 @@ class _PaymentScreenState extends State<PaymentScreen> {
       ..showSnackBar(
         SnackBar(
           backgroundColor: AppColors.tomate,
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.all(14),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           content: Text(mensaje,
               style: AppTextStyles.body(size: 12.5, color: Colors.white)),
         ),
       );
   }
 
-  /// Crea el pedido con todo lo que el cliente eligió y lo guarda en
-  /// "Mis pedidos". Devuelve `true` al carrito para que se vacíe.
-  void _confirmarPedido() {
-    final carrito = AppScope.carritoSinEscuchar(context);
-    final usuario = AppScope.usuarioSinEscuchar(context);
+  /// Lo que falta antes de enviar (null = listo).
+  String? _faltante() {
+    if (_nombre.text.trim().length < 2) return 'Escribe el nombre de quien recibe.';
+    if (_telefono.text.replaceAll(RegExp(r'\D'), '').length < 7) {
+      return 'Escribe un teléfono de contacto válido.';
+    }
+    if (_aDomicilio) {
+      if (_direccion.text.trim().length < 3) return 'Escribe la dirección de entrega.';
+      if (_barrio == null) return 'Elige tu barrio para calcular el domicilio.';
+      if (_barrio!.costo == null) {
+        return 'Todavía no tenemos la tarifa de domicilio para ${_barrio!.nombre}. Elige recoger en el local o escríbenos por WhatsApp.';
+      }
+    }
+    if (_pideAbono && !_metodo.esTransferencia) {
+      return 'Los pedidos de \$150.000 o más se confirman con un abono del 50% por transferencia.';
+    }
+    if (_metodo.esTransferencia) {
+      if (!_tieneComprobante) return 'Sube el comprobante de la transferencia.';
+      if ((int.tryParse(_valor.text) ?? 0) <= 0) return 'Escribe cuánto transferiste.';
+    }
+    return null;
+  }
 
-    AppScope.pedidosSinEscuchar(context).crearDesdeCarrito(
-      carrito: carrito,
-      metodoPago: _metodo == _MetodoPago.nequi ? 'Nequi' : 'Bancolombia',
-      cliente: usuario.nombre,
-      direccion: usuario.direccionPrincipal?.detalle,
-      comprobante: _comprobanteNombre,
-    );
-
-    Navigator.of(context).pop(true);
+  /// Crea el pedido en el backend. Devuelve `true` al carrito para que se vacíe.
+  Future<void> _confirmarPedido() async {
+    final falta = _faltante();
+    if (falta != null) {
+      _avisarError(falta);
+      return;
+    }
+    setState(() => _enviando = true);
+    try {
+      final pedido = await crearPedido(
+        carrito: AppScope.carritoSinEscuchar(context),
+        nombre: _nombre.text,
+        telefono: _telefono.text,
+        aDomicilio: _aDomicilio,
+        direccion: _direccion.text,
+        barrio: _barrio,
+        pago: _metodo.nombre,
+        comprobanteDataUrl: _metodo.esTransferencia && _comprobanteBytes != null
+            ? _comoDataUrl(_comprobanteBytes!, _comprobanteNombre ?? '')
+            : null,
+        valorTransferido: _metodo.esTransferencia ? int.tryParse(_valor.text) : null,
+        notas: _notas.text,
+      );
+      if (!mounted) return;
+      AppScope.pedidosSinEscuchar(context).agregarDelBackend(pedido);
+      Navigator.of(context).pop(true);
+    } on ApiError catch (e) {
+      _avisarError(e.mensaje);
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
   }
 
   String _peso(Uint8List bytes) {
@@ -167,13 +322,211 @@ class _PaymentScreenState extends State<PaymentScreen> {
     return '${(kb / 1024).toStringAsFixed(1)} MB';
   }
 
+  // ───────────────────────────── Secciones ─────────────────────────────
+
+  Widget _titulo(String texto, {String? ayuda}) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(texto, style: AppTextStyles.heading(size: 15)),
+            if (ayuda != null) ...[
+              const SizedBox(height: 2),
+              Text(ayuda, style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
+            ],
+          ],
+        ),
+      );
+
+  InputDecoration _campo(String hint, IconData icono) => InputDecoration(
+        hintText: hint,
+        prefixIcon: Icon(icono, size: 20, color: AppColors.mostaza),
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.borde)),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.borde)),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.mostaza, width: 1.6)),
+      );
+
+  Widget _entrega() => Row(
+        children: [
+          Expanded(
+            child: _OpcionGrande(
+              icon: Icons.delivery_dining_rounded,
+              titulo: 'Domicilio',
+              detalle: 'Te lo llevamos',
+              selected: _aDomicilio,
+              onTap: () => _elegirEntrega(true),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _OpcionGrande(
+              icon: Icons.storefront_rounded,
+              titulo: 'Recoger',
+              detalle: 'Pasas por él',
+              selected: !_aDomicilio,
+              onTap: () => _elegirEntrega(false),
+            ),
+          ),
+        ],
+      );
+
+  Widget _barrioSelector() {
+    if (_barrios == null) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borde)),
+        child: Row(children: [
+          if (_errorBarrios == null)
+            const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, valueColor: AlwaysStoppedAnimation(AppColors.mostaza)))
+          else
+            const Icon(Icons.wifi_off_rounded, size: 18, color: AppColors.tomate),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(_errorBarrios ?? 'Cargando barrios…',
+                style: AppTextStyles.body(size: 12)),
+          ),
+          if (_errorBarrios != null)
+            TextButton(onPressed: _cargarBarrios, child: const Text('Reintentar')),
+        ]),
+      );
+    }
+    return DropdownButtonFormField<Barrio>(
+      initialValue: _barrio,
+      isExpanded: true,
+      decoration: _campo('Elige tu barrio', Icons.location_city_rounded),
+      borderRadius: BorderRadius.circular(14),
+      menuMaxHeight: 360,
+      items: [
+        for (final b in _barrios!)
+          DropdownMenuItem(
+            value: b,
+            child: Row(
+              children: [
+                Expanded(
+                    child: Text(b.nombre,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.body(size: 13.5))),
+                Text(b.costo == null ? 'Sin tarifa' : formatoPesos(b.costo!),
+                    style: AppTextStyles.heading(
+                        size: 12, color: b.costo == null ? AppColors.muted : AppColors.verde)),
+              ],
+            ),
+          ),
+      ],
+      onChanged: _elegirBarrio,
+    );
+  }
+
+  Widget _cuentasDelNegocio() => Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 6, 6),
+        decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borde)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Transfiere a cualquiera de estas cuentas',
+                style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
+            for (final (etiqueta, numero, titular) in _cuentas)
+              Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(etiqueta, style: AppTextStyles.body(size: 11, color: AppColors.muted)),
+                          Text(numero, style: AppTextStyles.heading(size: 15)),
+                          Text(titular, style: AppTextStyles.body(size: 11)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Copiar número',
+                    icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.mostaza),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: numero));
+                      ScaffoldMessenger.of(context)
+                        ..hideCurrentSnackBar()
+                        ..showSnackBar(SnackBar(
+                            behavior: SnackBarBehavior.floating,
+                            content: Text('Número copiado: $numero')));
+                    },
+                  ),
+                ],
+              ),
+          ],
+        ),
+      );
+
+  Widget _resumen() {
+    Widget fila(String a, String b, {bool fuerte = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Expanded(
+                child: Text(a,
+                    style: fuerte
+                        ? AppTextStyles.heading(size: 14, color: Colors.white)
+                        : AppTextStyles.body(size: 12.5, color: Colors.white70))),
+            Text(b,
+                style: fuerte
+                    ? AppTextStyles.heading(size: 22, color: AppColors.ambar)
+                    : AppTextStyles.body(size: 12.5, color: Colors.white)),
+          ]),
+        );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: AppColors.carbon, borderRadius: BorderRadius.circular(16)),
+      child: Column(children: [
+        fila('Productos', formatoPesos(_subtotal)),
+        fila(
+            'Domicilio',
+            !_aDomicilio
+                ? 'Sin costo'
+                : _barrio == null
+                    ? 'Elige tu barrio'
+                    : _barrio!.costo == null
+                        ? 'Por confirmar'
+                        : formatoPesos(_barrio!.costo!)),
+        const Divider(color: Colors.white24, height: 18),
+        fila('Total', formatoPesos(_total), fuerte: true),
+        if (_pideAbono)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                'Pedido de \$150.000 o más: se confirma con un abono del 50% (${formatoPesos((_total / 2).ceil())}) por transferencia; el resto lo pagas al recibir.',
+                style: AppTextStyles.body(size: 11, color: Colors.white70)),
+          ),
+      ]),
+    );
+  }
+
   /// Recuadro para tocar cuando todavía no hay comprobante.
   Widget _zonaDeSubida() {
     return GestureDetector(
       onTap: _elegirOrigen,
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 26),
+        padding: const EdgeInsets.symmetric(vertical: 22),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
@@ -191,8 +544,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 ),
               )
             else
-              const Icon(Icons.upload_rounded,
-                  color: AppColors.mostaza, size: 26),
+              const Icon(Icons.upload_rounded, color: AppColors.mostaza, size: 26),
             const SizedBox(height: 10),
             Text(
               _cargando ? 'Abriendo…' : 'Toca para subir tu comprobante',
@@ -202,20 +554,13 @@ class _PaymentScreenState extends State<PaymentScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const _Pista(
-                    icon: Icons.photo_library_outlined, texto: 'Galería'),
+                const _Pista(icon: Icons.photo_library_outlined, texto: 'Galería'),
                 const SizedBox(width: 8),
-                Text('o',
-                    style:
-                        AppTextStyles.body(size: 11, color: AppColors.muted)),
+                Text('o', style: AppTextStyles.body(size: 11, color: AppColors.muted)),
                 const SizedBox(width: 8),
-                const _Pista(
-                    icon: Icons.folder_open_outlined, texto: 'Archivos'),
+                const _Pista(icon: Icons.folder_open_outlined, texto: 'Archivos'),
               ],
             ),
-            const SizedBox(height: 8),
-            Text('PNG o JPG',
-                style: AppTextStyles.body(size: 11, color: AppColors.muted)),
           ],
         ),
       ),
@@ -238,15 +583,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
             child: Image.memory(
               _comprobanteBytes!,
               width: double.infinity,
-              height: 200,
+              height: 180,
               fit: BoxFit.contain,
             ),
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              const Icon(Icons.check_circle_rounded,
-                  size: 18, color: AppColors.verde),
+              const Icon(Icons.check_circle_rounded, size: 18, color: AppColors.verde),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -256,26 +600,22 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       _comprobanteNombre ?? 'comprobante',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style:
-                          AppTextStyles.body(size: 12, weight: FontWeight.w600),
+                      style: AppTextStyles.body(size: 12, weight: FontWeight.w600),
                     ),
                     Text(_peso(_comprobanteBytes!),
-                        style: AppTextStyles.body(
-                            size: 10.5, color: AppColors.muted)),
+                        style: AppTextStyles.body(size: 10.5, color: AppColors.muted)),
                   ],
                 ),
               ),
               TextButton(
                 onPressed: _elegirOrigen,
                 child: Text('Cambiar',
-                    style: AppTextStyles.heading(
-                        size: 11.5, color: AppColors.mostaza)),
+                    style: AppTextStyles.heading(size: 11.5, color: AppColors.mostaza)),
               ),
               TextButton(
                 onPressed: _quitarComprobante,
                 child: Text('Quitar',
-                    style: AppTextStyles.heading(
-                        size: 11.5, color: AppColors.tomate)),
+                    style: AppTextStyles.heading(size: 11.5, color: AppColors.tomate)),
               ),
             ],
           ),
@@ -286,74 +626,152 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final metodos = [
+      (_MetodoPago.efectivo, Icons.payments_rounded, AppColors.verde,
+          _pideAbono ? 'No disponible desde \$150.000' : 'Pagas al recibir'),
+      (_MetodoPago.nequi, Icons.account_balance_wallet_rounded, AppColors.tomate,
+          'Transferencia + comprobante'),
+      (_MetodoPago.bancolombia, Icons.account_balance_rounded, AppColors.mostaza,
+          'Transferencia + comprobante'),
+    ];
     return Scaffold(
       backgroundColor: AppColors.crema,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.crema,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.carbon),
-        title: Text('Método de pago', style: AppTextStyles.heading(size: 16)),
+        title: Text('Finalizar pedido', style: AppTextStyles.heading(size: 17)),
       ),
       body: Column(
         children: [
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
               children: [
-                _MetodoTile(
-                  icon: Icons.account_balance_wallet_rounded,
-                  color: AppColors.tomate,
-                  title: 'Nequi',
-                  subtitle: '300 123 4567',
-                  selected: _metodo == _MetodoPago.nequi,
-                  onTap: () => setState(() => _metodo = _MetodoPago.nequi),
+                _titulo('¿Cómo lo recibes?'),
+                _entrega(),
+                if (_aDomicilio) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _direccion,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: _campo('Dirección (calle, número, apto…)', Icons.home_rounded),
+                  ),
+                  const SizedBox(height: 10),
+                  _barrioSelector(),
+                  if (_barrio?.minutos != null && _barrio?.costo != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, left: 4),
+                      child: Text('Llega en unos ${_barrio!.minutos} min después de salir de cocina.',
+                          style: AppTextStyles.body(size: 11.5, color: AppColors.muted)),
+                    ),
+                ],
+                _titulo('¿Quién lo recibe?'),
+                TextField(
+                  controller: _nombre,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: _campo('Nombre', Icons.person_rounded),
                 ),
                 const SizedBox(height: 10),
-                _MetodoTile(
-                  icon: Icons.account_balance_rounded,
-                  color: AppColors.verde,
-                  title: 'Bancolombia',
-                  subtitle: 'Ahorros · 000-123456-78',
-                  selected: _metodo == _MetodoPago.bancolombia,
-                  onTap: () =>
-                      setState(() => _metodo = _MetodoPago.bancolombia),
+                TextField(
+                  controller: _telefono,
+                  keyboardType: TextInputType.phone,
+                  decoration: _campo('Teléfono', Icons.phone_rounded),
                 ),
-                const SizedBox(height: 18),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                      color: AppColors.carbon,
-                      borderRadius: BorderRadius.circular(14)),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Total a transferir',
-                          style: AppTextStyles.heading(
-                              size: 12, color: Colors.white)),
-                      const SizedBox(height: 4),
-                      Text(formatoPesos(widget.total),
-                          style: AppTextStyles.heading(
-                              size: 22, color: AppColors.ambar)),
-                    ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _notas,
+                  maxLength: 300,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: _campo('Indicaciones (opcional)', Icons.sticky_note_2_rounded)
+                      .copyWith(counterText: ''),
+                ),
+                _titulo('¿Cómo pagas?'),
+                for (final (metodo, icono, color, detalle) in metodos) ...[
+                  _MetodoTile(
+                    icon: icono,
+                    color: color,
+                    title: metodo.nombre,
+                    subtitle: detalle,
+                    selected: _metodo == metodo,
+                    onTap: () => setState(() => _metodo = metodo),
                   ),
-                ),
+                  const SizedBox(height: 10),
+                ],
+                if (_metodo.esTransferencia) ...[
+                  _cuentasDelNegocio(),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _valor,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: _campo('Valor transferido', Icons.attach_money_rounded),
+                  ),
+                  const SizedBox(height: 12),
+                  if (_tieneComprobante) _vistaPrevia() else _zonaDeSubida(),
+                ],
                 const SizedBox(height: 18),
-                Text('Sube tu comprobante',
-                    style: AppTextStyles.heading(size: 12.5)),
-                const SizedBox(height: 8),
-                if (_tieneComprobante) _vistaPrevia() else _zonaDeSubida(),
+                _resumen(),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-            child: PrimaryButton(
-              label: 'Enviar comprobante',
-              onPressed: !_tieneComprobante ? null : _confirmarPedido,
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
+              child: PrimaryButton(
+                label: _enviando ? 'Enviando pedido…' : 'Hacer pedido · ${formatoPesos(_total)}',
+                onPressed: _enviando ? null : _confirmarPedido,
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Domicilio o Recoger: dos tarjetas grandes, fáciles de tocar.
+class _OpcionGrande extends StatelessWidget {
+  final IconData icon;
+  final String titulo;
+  final String detalle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _OpcionGrande({
+    required this.icon,
+    required this.titulo,
+    required this.detalle,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.carbon : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: selected ? AppColors.carbon : AppColors.borde, width: 1.6),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 28, color: selected ? AppColors.ambar : AppColors.mostaza),
+            const SizedBox(height: 6),
+            Text(titulo,
+                style: AppTextStyles.heading(
+                    size: 14, color: selected ? Colors.white : AppColors.carbon)),
+            Text(detalle,
+                style: AppTextStyles.body(
+                    size: 11, color: selected ? Colors.white70 : AppColors.muted)),
+          ],
+        ),
       ),
     );
   }

@@ -341,7 +341,7 @@ class _ProximaTarea extends StatelessWidget {
                         size: 11, color: AppColors.textoSuave(context))),
                 const SizedBox(height: 3),
                 Text(
-                  p == null ? 'Nada pendiente' : 'Preparar pedido #${p.id}',
+                  p == null ? 'Nada pendiente' : 'Preparar pedido ${p.codigo}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.heading(
@@ -556,7 +556,7 @@ class _FilaPedido extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Pedido #${pedido.id}',
+                  Text('Pedido ${pedido.codigo}',
                       style: AppTextStyles.heading(
                           size: 12.5, color: AppColors.texto(context))),
                   const SizedBox(height: 2),

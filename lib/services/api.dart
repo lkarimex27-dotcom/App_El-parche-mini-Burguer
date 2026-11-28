@@ -55,6 +55,14 @@ class Api {
   }
 
   static Future<dynamic> get(String ruta) => _enviar('GET', ruta);
+
+  /// GET de una lista: si el servidor responde otra cosa, es un error con
+  /// aviso (no un cierre de la app).
+  static Future<List<Map<String, dynamic>>> lista(String ruta) async {
+    final datos = await get(ruta);
+    if (datos is! List) throw const ApiError(0, 'El servidor respondió algo inesperado.');
+    return [for (final d in datos.whereType<Map>()) d.cast<String, dynamic>()];
+  }
   static Future<dynamic> post(String ruta, [Object? cuerpo]) =>
       _enviar('POST', ruta, cuerpo);
   static Future<dynamic> patch(String ruta, [Object? cuerpo]) =>

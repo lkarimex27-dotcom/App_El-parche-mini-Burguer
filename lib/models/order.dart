@@ -241,6 +241,10 @@ class Order {
 
   int get total => subtotal + domicilio;
 
+  /// Cómo se nombra el pedido: «PED-0051» (el código del backend y de la
+  /// web) o «#1001» en los pedidos de ejemplo.
+  String get codigo => id.startsWith('PED-') ? id : '#$id';
+
   Order asignarADomiciliario(String domiciliarioIdNuevo) => Order(
         id: id,
         fecha: fecha,

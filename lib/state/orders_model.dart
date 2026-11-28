@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/order.dart';
 import '../models/extras.dart';
+import '../services/pedidos_api.dart';
 import 'cart_model.dart';
 
 /// Los pedidos del cliente. Se crean a partir del carrito cuando se
@@ -118,6 +119,32 @@ class OrdersModel extends ChangeNotifier {
       OrderEvento(fecha: DateTime.now(), texto: 'Novedad · $texto'),
     );
     notifyListeners();
+  }
+
+  /// Trae los pedidos de la cuenta con su estado real (reemplaza los
+  /// guardados en el celular, que quedan como copia para verlos sin internet).
+  Future<void> cargarDelBackend() async {
+    final pedidos = await misPedidos();
+    _pedidos
+      ..clear()
+      ..addAll(pedidos);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Un pedido recién creado en el backend: va de primero.
+  void agregarDelBackend(Order pedido) {
+    _pedidos.removeWhere((p) => p.id == pedido.id);
+    _pedidos.insert(0, pedido);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Al cerrar sesión: los pedidos eran de esa cuenta.
+  void vaciar() {
+    _pedidos.clear();
+    notifyListeners();
+    unawaited(_guardar());
   }
 
   /// Pasa el carrito a pedido. Devuelve el pedido creado.

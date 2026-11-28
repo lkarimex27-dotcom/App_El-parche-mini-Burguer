@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../services/api.dart';
 import '../models/order.dart';
 import '../models/product.dart';
 import '../state/app_scope.dart';
@@ -55,19 +58,76 @@ class OrdersHistoryPage extends StatelessWidget {
   }
 }
 
-class OrdersList extends StatelessWidget {
+/// Los pedidos de la cuenta con su estado real: se traen del backend al
+/// abrir, cada 20 segundos mientras se ve la lista y al deslizar hacia abajo.
+class OrdersList extends StatefulWidget {
   final VoidCallback? onVerMenu;
 
   const OrdersList({super.key, this.onVerMenu});
 
   @override
+  State<OrdersList> createState() => _OrdersListState();
+}
+
+class _OrdersListState extends State<OrdersList> {
+  Timer? _reloj;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _actualizar());
+    _reloj = Timer.periodic(const Duration(seconds: 20), (_) => _actualizar());
+  }
+
+  @override
+  void dispose() {
+    _reloj?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _actualizar() async {
+    if (!mounted || !Api.tieneSesion) return;
+    try {
+      await AppScope.pedidosSinEscuchar(context).cargarDelBackend();
+      if (mounted && _error != null) setState(() => _error = null);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pedidos = AppScope.pedidos(context).pedidos;
+    final onVerMenu = widget.onVerMenu;
+
+    final aviso = _error == null
+        ? null
+        : Container(
+            margin: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+                color: AppColors.tomate.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              const Icon(Icons.wifi_off_rounded, size: 16, color: AppColors.tomate),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text('$_error Mostramos lo último que se guardó.',
+                      style: AppTextStyles.body(size: 11.5))),
+            ]),
+          );
 
     if (pedidos.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
+      return RefreshIndicator(
+        color: AppColors.mostaza,
+        onRefresh: _actualizar,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            if (aviso != null) aviso,
+            Padding(
+          padding: const EdgeInsets.fromLTRB(32, 80, 32, 32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -94,14 +154,24 @@ class OrdersList extends StatelessWidget {
             ],
           ),
         ),
+          ],
+        ),
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(18),
-      itemCount: pedidos.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) => _TarjetaPedido(order: pedidos[index]),
+    return RefreshIndicator(
+      color: AppColors.mostaza,
+      onRefresh: _actualizar,
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(18),
+        itemCount: pedidos.length + (aviso == null ? 0 : 1),
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          if (aviso != null && index == 0) return aviso;
+          return _TarjetaPedido(order: pedidos[index - (aviso == null ? 0 : 1)]);
+        },
+      ),
     );
   }
 }
@@ -150,7 +220,7 @@ class _TarjetaPedido extends StatelessWidget {
                     children: [
                       Text(
                         principal == null
-                            ? 'Pedido #${order.id}'
+                            ? 'Pedido ${order.codigo}'
                             : '${principal.cantidad} × ${principal.nombre}',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -199,7 +269,7 @@ class _TarjetaPedido extends StatelessWidget {
               children: [
                 Flexible(child: OrderStatusBadge(status: order.status)),
                 const Spacer(),
-                Text('Pedido #${order.id}',
+                Text('Pedido ${order.codigo}',
                     style:
                         AppTextStyles.body(size: 10, color: AppColors.muted)),
                 const Icon(Icons.chevron_right_rounded,

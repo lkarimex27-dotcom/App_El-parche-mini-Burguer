@@ -70,7 +70,7 @@ class DashboardScreen extends StatelessWidget {
                     icono: Icons.pending_actions_rounded,
                     color: AppColors.mostaza,
                     texto:
-                        'Pedido #${pedido.id} por ${formatoPesos(pedido.total)} '
+                        'Pedido ${pedido.codigo} por ${formatoPesos(pedido.total)} '
                         'requiere aprobación',
                     onTap: () => onAbrirModulo?.call(ModuloAdmin.pedidos),
                   ),
@@ -458,14 +458,14 @@ class _FilaPedido extends StatelessWidget {
               children: [
                 Text(
                   principal == null
-                      ? 'Pedido #${pedido.id}'
+                      ? 'Pedido ${pedido.codigo}'
                       : '${principal.cantidad} × ${principal.nombre}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.body(size: 13, weight: FontWeight.w600),
                 ),
                 const SizedBox(height: 3),
-                Text('#${pedido.id} · ${pedido.fechaTexto}',
+                Text('${pedido.codigo} · ${pedido.fechaTexto}',
                     style:
                         AppTextStyles.body(size: 11, color: AppColors.muted)),
                 const SizedBox(height: 6),
