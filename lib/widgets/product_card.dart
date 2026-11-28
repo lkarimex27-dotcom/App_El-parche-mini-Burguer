@@ -39,6 +39,12 @@ class ProductCard extends StatelessWidget {
       );
   }
 
+  static final TextStyle _estiloNombre =
+      AppTextStyles.heading(size: 12.5, weight: FontWeight.w700).copyWith(height: 1.25);
+
+  double _altoNombre(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(_estiloNombre.fontSize!) * 1.25 * 2;
+
   @override
   Widget build(BuildContext context) {
     final usuario = AppScope.usuario(context);
@@ -124,20 +130,23 @@ class ProductCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    product.name,
-                    style: AppTextStyles.heading(
-                        size: 12.5, weight: FontWeight.w700),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  // El nombre ocupa siempre el alto de dos líneas (los del
+                  // menú son largos: «Salchipapa Mega Gourmet Q+T») y la
+                  // descripción una: así todas las tarjetas miden lo mismo.
+                  SizedBox(
+                    height: _altoNombre(context),
+                    child: Text(
+                      product.name,
+                      style: _estiloNombre,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     product.description,
-                    // Dos líneas: con una sola, la descripción se corta antes
-                    // de alcanzar a antojar a nadie.
                     style: AppTextStyles.body(size: 10, color: AppColors.muted),
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 6),

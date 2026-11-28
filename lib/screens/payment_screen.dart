@@ -102,10 +102,34 @@ class _PaymentScreenState extends State<PaymentScreen> {
     try {
       final barrios = await cargarBarrios();
       if (!mounted) return;
-      setState(() => _barrios = barrios);
+      setState(() {
+        _barrios = barrios;
+        _barrio ??= _barrioDeLaDireccion(barrios);
+        _ajustarValor();
+      });
     } on ApiError catch (e) {
       if (mounted) setState(() => _errorBarrios = e.mensaje);
     }
+  }
+
+  /// El barrio que nombra la dirección guardada (el nombre más largo que
+  /// aparezca, para no confundir «Cabañas» con «Cabañitas»).
+  Barrio? _barrioDeLaDireccion(List<Barrio> barrios) {
+    String normal(String s) => s.toLowerCase()
+        .replaceAll(RegExp('[áà]'), 'a').replaceAll(RegExp('[éè]'), 'e')
+        .replaceAll(RegExp('[íì]'), 'i').replaceAll(RegExp('[óò]'), 'o')
+        .replaceAll(RegExp('[úù]'), 'u').replaceAll('ñ', 'n');
+    final direccion = normal(_direccion.text);
+    if (direccion.isEmpty) return null;
+    Barrio? elegido;
+    for (final b in barrios) {
+      final nombre = normal(b.nombre);
+      if (RegExp(r'\b' + RegExp.escape(nombre) + r'\b').hasMatch(direccion) &&
+          (elegido == null || nombre.length > elegido.nombre.length)) {
+        elegido = b;
+      }
+    }
+    return elegido;
   }
 
   /// Lo que se transfiere: el total, o la mitad cuando el pedido pide abono.
@@ -338,8 +362,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
         ),
       );
 
+  TextStyle get _textoCampo => AppTextStyles.body(size: 14);
+
   InputDecoration _campo(String hint, IconData icono) => InputDecoration(
         hintText: hint,
+        hintStyle: AppTextStyles.body(size: 14, color: AppColors.muted),
         prefixIcon: Icon(icono, size: 20, color: AppColors.mostaza),
         filled: true,
         fillColor: Colors.white,
@@ -655,6 +682,9 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _direccion,
+                    style: _textoCampo,
+                    minLines: 1,
+                    maxLines: 2,
                     textCapitalization: TextCapitalization.sentences,
                     decoration: _campo('Dirección (calle, número, apto…)', Icons.home_rounded),
                   ),
@@ -670,18 +700,21 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 _titulo('¿Quién lo recibe?'),
                 TextField(
                   controller: _nombre,
+                  style: _textoCampo,
                   textCapitalization: TextCapitalization.words,
                   decoration: _campo('Nombre', Icons.person_rounded),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _telefono,
+                  style: _textoCampo,
                   keyboardType: TextInputType.phone,
                   decoration: _campo('Teléfono', Icons.phone_rounded),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _notas,
+                  style: _textoCampo,
                   maxLength: 300,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: _campo('Indicaciones (opcional)', Icons.sticky_note_2_rounded)
@@ -704,6 +737,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     controller: _valor,
+                    style: _textoCampo,
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     decoration: _campo('Valor transferido', Icons.attach_money_rounded),

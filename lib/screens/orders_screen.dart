@@ -8,6 +8,7 @@ import '../state/app_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_image.dart';
+import '../widgets/order_progress.dart';
 import '../widgets/order_status_badge.dart';
 import 'order_detail_screen.dart';
 import '../models/precio.dart';
@@ -159,18 +160,37 @@ class _OrdersListState extends State<OrdersList> {
       );
     }
 
+    // Lo que está en curso va arriba, con su progreso; lo cerrado, debajo
+    final enCurso = pedidos.where((p) => !p.estaCerrado).toList();
+    final anteriores = pedidos.where((p) => p.estaCerrado).toList();
+    Widget titulo(String texto, int cuantos) => Padding(
+          padding: const EdgeInsets.fromLTRB(2, 6, 2, 0),
+          child: Text('$texto · $cuantos', style: AppTextStyles.heading(size: 14)),
+        );
     return RefreshIndicator(
       color: AppColors.mostaza,
       onRefresh: _actualizar,
-      child: ListView.separated(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(18),
-        itemCount: pedidos.length + (aviso == null ? 0 : 1),
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          if (aviso != null && index == 0) return aviso;
-          return _TarjetaPedido(order: pedidos[index - (aviso == null ? 0 : 1)]);
-        },
+        children: [
+          if (aviso != null) ...[aviso, const SizedBox(height: 10)],
+          if (enCurso.isNotEmpty) ...[
+            titulo('En curso', enCurso.length),
+            for (final p in enCurso) ...[
+              const SizedBox(height: 10),
+              _TarjetaPedido(order: p, conProgreso: true),
+            ],
+            const SizedBox(height: 18),
+          ],
+          if (anteriores.isNotEmpty) ...[
+            if (enCurso.isNotEmpty) titulo('Anteriores', anteriores.length),
+            for (final p in anteriores) ...[
+              const SizedBox(height: 10),
+              _TarjetaPedido(order: p),
+            ],
+          ],
+        ],
       ),
     );
   }
@@ -180,7 +200,9 @@ class _OrdersListState extends State<OrdersList> {
 /// no el número del pedido. Todo sale de lo que el cliente realmente pidió.
 class _TarjetaPedido extends StatelessWidget {
   final Order order;
-  const _TarjetaPedido({required this.order});
+  /// Pedido en curso: muestra en qué va (recibido, en cocina, en camino…).
+  final bool conProgreso;
+  const _TarjetaPedido({required this.order, this.conProgreso = false});
 
   @override
   Widget build(BuildContext context) {
@@ -195,7 +217,15 @@ class _TarjetaPedido extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
+          border: conProgreso ? Border.all(color: AppColors.mostaza, width: 1.4) : null,
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.carbon.withAlpha(conProgreso ? 22 : 10),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,7 +297,8 @@ class _TarjetaPedido extends StatelessWidget {
             const SizedBox(height: 10),
             Row(
               children: [
-                Flexible(child: OrderStatusBadge(status: order.status)),
+                // En curso, el paso actual ya se ve en la barra de progreso
+                if (!conProgreso) Flexible(child: OrderStatusBadge(status: order.status)),
                 const Spacer(),
                 Text('Pedido ${order.codigo}',
                     style:
@@ -276,6 +307,10 @@ class _TarjetaPedido extends StatelessWidget {
                     size: 18, color: AppColors.muted),
               ],
             ),
+            if (conProgreso) ...[
+              const SizedBox(height: 12),
+              OrderProgress(order: order),
+            ],
             if (order.note != null) ...[
               const SizedBox(height: 6),
               Text(order.note!,

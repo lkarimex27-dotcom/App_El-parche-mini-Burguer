@@ -70,7 +70,7 @@ class CartScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
               child: PrimaryButton(
-                label: 'Continuar al pago · ${formatoPesos(carrito.total)}',
+                label: 'Continuar al pago · ${formatoPesos(carrito.subtotal)}',
                 onPressed: () => _irAPagar(context, carrito),
               ),
             ),
@@ -83,7 +83,7 @@ class CartScreen extends StatelessWidget {
   /// manda al cliente a "Mis pedidos".
   Future<void> _irAPagar(BuildContext context, CartModel carrito) async {
     final enviado = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => PaymentScreen(total: carrito.total)),
+      MaterialPageRoute(builder: (_) => PaymentScreen(total: carrito.subtotal)),
     );
 
     if (enviado == true) {
@@ -440,7 +440,20 @@ class _Resumen extends StatelessWidget {
             value: carrito.subtotal,
           ),
           const SizedBox(height: 6),
-          _SummaryRow(label: 'Domicilio', value: carrito.domicilio),
+          // El domicilio depende del barrio: se elige y se suma en el pago
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Domicilio',
+                  style: AppTextStyles.body(size: 12.5, color: AppColors.muted)),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text('Según tu barrio, en el pago',
+                    textAlign: TextAlign.end,
+                    style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+              ),
+            ],
+          ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
             child: Divider(height: 1),
@@ -448,8 +461,8 @@ class _Resumen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Total', style: AppTextStyles.heading(size: 14)),
-              Text(formatoPesos(carrito.total),
+              Text('Subtotal', style: AppTextStyles.heading(size: 14)),
+              Text(formatoPesos(carrito.subtotal),
                   style: AppTextStyles.heading(size: 16, color: AppColors.verde)),
             ],
           ),

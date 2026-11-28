@@ -76,7 +76,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Hola, Luis'), findsOneWidget);
-    expect(find.text('Pedidos asignados'), findsOneWidget);
+    expect(find.textContaining('Por entregar ·'), findsOneWidget);
+    // Los que van en camino salen primero: este (listo para recoger) va más abajo
+    await tester.scrollUntilVisible(find.text('Daniela Ortiz'), 200,
+        scrollable: find.byType(Scrollable).first);
     expect(find.text('Daniela Ortiz'), findsOneWidget);
     expect(find.text('Calle 12 #8-24, casa 3'), findsOneWidget);
     expect(tester.takeException(), isNull);

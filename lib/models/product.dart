@@ -916,11 +916,16 @@ const List<Product> menuDeRespaldo = [
 List<Product> _menu = menuDeRespaldo;
 List<Product> get demoProducts => _menu;
 
+/// Sube cada vez que llega el menú del backend: las pantallas del menú lo
+/// escuchan para redibujarse (puede llegar después de que se abrieron).
+final ValueNotifier<int> versionMenu = ValueNotifier(0);
+
 /// Cambia el menú por el del backend (productos y categorías).
 void reemplazarMenu(List<Product> productos, List<Categoria> categorias) {
   if (productos.isEmpty) return;
   _menu = List.unmodifiable(productos);
   if (categorias.isNotEmpty) _categorias = List.unmodifiable(categorias);
+  versionMenu.value++;
 }
 
 /// Lo que se ve en el menú: todo menos las bebidas.
