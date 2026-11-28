@@ -1,3 +1,4 @@
+import '../data/sincronizar_panel.dart';
 import 'package:flutter/material.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_colors.dart';
@@ -19,7 +20,8 @@ class AdminNavScreen extends StatefulWidget {
   State<AdminNavScreen> createState() => _AdminNavScreenState();
 }
 
-class _AdminNavScreenState extends State<AdminNavScreen> {
+class _AdminNavScreenState extends State<AdminNavScreen>
+    with PanelSincronizado<AdminNavScreen> {
   int _indice = 0;
 
   /// Orden fijo de la barra. "Más" siempre va de último.

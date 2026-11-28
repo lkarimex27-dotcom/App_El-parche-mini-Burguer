@@ -1,3 +1,4 @@
+import '../../admin/data/sincronizar_panel.dart';
 import 'package:flutter/material.dart';
 import '../../admin/models/permisos.dart';
 import '../../admin/screens/admin_module_screen.dart';
@@ -23,7 +24,8 @@ class EmpleadoNavScreen extends StatefulWidget {
   State<EmpleadoNavScreen> createState() => _EmpleadoNavScreenState();
 }
 
-class _EmpleadoNavScreenState extends State<EmpleadoNavScreen> {
+class _EmpleadoNavScreenState extends State<EmpleadoNavScreen>
+    with PanelSincronizado<EmpleadoNavScreen> {
   int _indice = 0;
 
   /// Lo que el empleado hace todo el día, en la barra de abajo. El resto de

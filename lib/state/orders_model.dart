@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/order.dart';
 import '../models/extras.dart';
+import '../services/api.dart';
 import '../services/pedidos_api.dart';
 import 'cart_model.dart';
 
@@ -139,6 +140,17 @@ class OrdersModel extends ChangeNotifier {
     _pedidos
       ..clear()
       ..addAll(entregas);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Panel (administrador o empleado): todos los pedidos con su estado real.
+  Future<void> cargarTodos() async {
+    final todos = [for (final p in await Api.lista('/pedidos')) pedidoDesdeBackend(p)]
+      ..sort((a, b) => b.fecha.compareTo(a.fecha));
+    _pedidos
+      ..clear()
+      ..addAll(todos);
     notifyListeners();
     unawaited(_guardar());
   }

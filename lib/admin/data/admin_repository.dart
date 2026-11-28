@@ -30,6 +30,19 @@ class AdminRepository extends ChangeNotifier {
     _sembrar();
   }
 
+  /// Módulos que muestran los datos del backend: solo se consultan en la app.
+  final Set<ModuloAdmin> _delServidor = {};
+  bool esDelServidor(ModuloAdmin modulo) => _delServidor.contains(modulo);
+
+  /// Cambia los registros de ejemplo por los reales del backend.
+  void reemplazarConServidor(Map<ModuloAdmin, List<AdminRegistro>> datos) {
+    for (final e in datos.entries) {
+      _datos[e.key] = e.value;
+      _delServidor.add(e.key);
+    }
+    notifyListeners();
+  }
+
   List<AdminRegistro> registros(ModuloAdmin modulo) =>
       List.unmodifiable(_datos[modulo] ?? const []);
 

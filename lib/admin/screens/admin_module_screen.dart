@@ -38,7 +38,9 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
   Widget build(BuildContext context) {
     final repository = AppScope.admin(context);
     final registros = repository.buscar(widget.modulo, _texto);
-    final puedeCrear =
+    // Con datos del servidor el módulo es de consulta: se edita en el panel web
+    final delServidor = repository.esDelServidor(widget.modulo);
+    final puedeCrear = !delServidor &&
         puede(AppScope.usuario(context).rol, widget.modulo, Permiso.crear);
 
     return Container(
@@ -92,9 +94,8 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
                               style: AppTextStyles.heading(
                                   size: 17, color: AppColors.texto(context))),
                           Text(
-                            registros.length == 1
-                                ? '1 registro'
-                                : '${registros.length} registros',
+                            '${registros.length == 1 ? '1 registro' : '${registros.length} registros'}'
+                            '${delServidor ? ' · datos reales · se editan en la web' : ''}',
                             style: AppTextStyles.body(
                                 size: 11,
                                 color: AppColors.textoSuave(context)),
@@ -135,8 +136,9 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
                 ? AdminEmptyState(
                     icono: widget.modulo.icono,
                     titulo: 'No hay registros',
-                    detalle:
-                        'Agrega el primer registro de ${widget.modulo.label.toLowerCase()}.',
+                    detalle: delServidor
+                        ? 'No hay registros en el servidor (o tu rol no puede verlos).'
+                        : 'Agrega el primer registro de ${widget.modulo.label.toLowerCase()}.',
                     accion: puedeCrear
                         ? FilledButton.icon(
                             onPressed: () => _nuevo(context),
@@ -151,13 +153,16 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
                     itemBuilder: (_, index) => _RegistroCard(
                       modulo: widget.modulo,
                       registro: registros[index],
-                      puedeEliminar: puede(AppScope.usuario(context).rol,
-                          widget.modulo, Permiso.eliminar),
-                      puedeEstado: puede(AppScope.usuario(context).rol,
-                              widget.modulo, Permiso.cambiarEstado) &&
+                      puedeEliminar: !delServidor &&
+                          puede(AppScope.usuario(context).rol, widget.modulo,
+                              Permiso.eliminar),
+                      puedeEstado: !delServidor &&
+                          puede(AppScope.usuario(context).rol, widget.modulo,
+                              Permiso.cambiarEstado) &&
                           repository.puedeCambiarEstado(registros[index]),
-                      puedeAnular: puede(AppScope.usuario(context).rol,
-                          widget.modulo, Permiso.anular),
+                      puedeAnular: !delServidor &&
+                          puede(AppScope.usuario(context).rol, widget.modulo,
+                              Permiso.anular),
                       onEstado: () => _cambiarEstado(context, registros[index]),
                       onAnular: () => _anular(context, registros[index]),
                       onEliminar: () => _eliminar(context, registros[index]),

@@ -71,7 +71,12 @@ class AdminPedidoDetalleScreen extends StatelessWidget {
                       style: AppTextStyles.body(
                           size: 12, color: pedido.status.color)),
                 ],
-                if (pedido.requiereAprobacion) ...[
+                if (pedido.idBackend != null) ...[
+                  // Pedido real: su estado lo mueve producción en el panel web
+                  const SizedBox(height: 12),
+                  Text('El estado se actualiza desde el panel web; aquí lo ves en tiempo real.',
+                      style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+                ] else if (pedido.requiereAprobacion) ...[
                   const SizedBox(height: 12),
                   Text(
                     'Supera los ${formatoPesos(kMontoAprobacion)}, así que necesita tu visto '
