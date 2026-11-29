@@ -120,6 +120,9 @@ Order pedidoDesdeBackend(Map<String, dynamic> p, {String? domiciliario}) {
     idBackend: id,
     estadoPago: p['estado_pago']?.toString(),
     abono: (p['abono'] as num? ?? 0).round(),
+    comprobantes: [
+      for (final c in (p['comprobantes'] as List? ?? const []).whereType<Map>()) c.cast<String, dynamic>()
+    ],
     domiciliarioId: domiciliario,
   );
 }

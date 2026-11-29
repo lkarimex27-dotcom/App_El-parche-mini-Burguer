@@ -222,6 +222,10 @@ class Order {
   String? estadoPago;
   final int abono;
 
+  /// Comprobantes que envió el cliente (índice, valor, dudoso, fecha); la
+  /// imagen se pide aparte a /pedidos/:id/comprobantes/:indice.
+  final List<Map<String, dynamic>> comprobantes;
+
   Order({
     required this.id,
     required this.fecha,
@@ -242,6 +246,7 @@ class Order {
     this.idBackend,
     this.estadoPago,
     this.abono = 0,
+    this.comprobantes = const [],
     List<OrderEvento>? historial,
   }) : historial = historial ??
             [
@@ -278,6 +283,7 @@ class Order {
         idBackend: idBackend,
         estadoPago: estadoPago,
         abono: abono,
+        comprobantes: comprobantes,
         historial: historial,
       );
 

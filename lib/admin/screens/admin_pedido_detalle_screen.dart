@@ -8,6 +8,9 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/app_form_field.dart';
 import '../../widgets/app_image.dart';
+import '../../widgets/logo_pago.dart';
+import '../../services/api.dart';
+import '../../services/enlaces.dart';
 import '../../widgets/order_status_badge.dart';
 import '../../widgets/primary_button.dart';
 import '../models/permisos.dart';
@@ -21,8 +24,10 @@ class AdminPedidoDetalleScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Escucha al modelo: al cambiar el estado, la pantalla se repinta.
+    // Escucha al modelo: al cambiar el estado, la pantalla se repinta. Con
+    // datos reales se lee la versión más nueva (la lista se recarga sola).
     final pedidos = AppScope.pedidos(context);
+    final pedido = pedidos.porId(this.pedido.id) ?? this.pedido;
     final rol = AppScope.usuario(context).rol;
     // Avanzar el pedido (ponerlo en preparación, marcarlo listo) es del
     // día a día y lo hace quien cocina. Aprobar o rechazar uno grande es
@@ -122,18 +127,85 @@ class AdminPedidoDetalleScreen extends StatelessWidget {
           const TituloSeccion(titulo: 'Cliente y entrega'),
           AdminCard(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _Fila(
-                  etiqueta: 'Cliente',
+                  etiqueta: 'Recibe',
                   valor: pedido.cliente.isEmpty ? '—' : pedido.cliente,
                 ),
+                if (pedido.telefonoCliente != null && pedido.telefonoCliente!.isNotEmpty)
+                  _Fila(etiqueta: 'Teléfono', valor: pedido.telefonoCliente!),
                 _Fila(
                   etiqueta: 'Entrega',
                   valor: pedido.direccion ?? 'Recoge en el local',
                 ),
-                _Fila(etiqueta: 'Método de pago', valor: pedido.metodoPago),
+                const SizedBox(height: 6),
+                // Contactar al cliente o ubicar la dirección sin copiar nada
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  if (pedido.telefonoCliente != null && pedido.telefonoCliente!.isNotEmpty)
+                    _BotonContacto(
+                      icono: Icons.call_rounded,
+                      texto: 'Llamar',
+                      onTap: () => Enlaces.llamarNumero(context, pedido.telefonoCliente!),
+                    ),
+                  if (pedido.direccion != null)
+                    _BotonContacto(
+                      icono: Icons.map_outlined,
+                      texto: 'Ver en el mapa',
+                      onTap: () => Enlaces.abrirMaps(context, pedido.direccion!),
+                    ),
+                ]),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // ── Pago ──
+          const TituloSeccion(titulo: 'Pago'),
+          AdminCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  LogoPago(metodo: pedido.metodoPago, tamano: 38),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(pedido.metodoPago, style: AppTextStyles.heading(size: 14)),
+                      if (pedido.estadoPago != null)
+                        Text(pedido.estadoPago!, style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+                    ]),
+                  ),
+                  if (pedido.estadoPago != null)
+                    Text(
+                      pedido.porCobrar == 0 ? 'Pagado' : 'Falta ${formatoPesos(pedido.porCobrar)}',
+                      style: AppTextStyles.heading(
+                          size: 13, color: pedido.porCobrar == 0 ? AppColors.verde : AppColors.tomate),
+                    ),
+                ]),
+                if (pedido.abono > 0) ...[
+                  const SizedBox(height: 8),
+                  _Fila(etiqueta: 'Abonado', valor: formatoPesos(pedido.abono)),
+                ],
                 if (pedido.comprobante != null)
                   _Fila(etiqueta: 'Comprobante', valor: pedido.comprobante!),
+                if (pedido.idBackend != null && pedido.comprobantes.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text('Comprobantes (${pedido.comprobantes.length})', style: AppTextStyles.heading(size: 12.5)),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 150,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: pedido.comprobantes.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (context, i) => _Comprobante(
+                        idPedido: pedido.idBackend!,
+                        datos: pedido.comprobantes[i],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -334,10 +406,12 @@ class _LineaPedido extends StatelessWidget {
             ),
             if (linea.opciones.isNotEmpty ||
                 linea.salsas.isNotEmpty ||
-                linea.adiciones.isNotEmpty) ...[
+                linea.adiciones.isNotEmpty ||
+                linea.nota.isNotEmpty) ...[
               const Divider(height: 18, color: AppColors.borde),
               for (final o in linea.opciones.entries)
                 _Detalle(etiqueta: o.key, texto: o.value),
+              if (linea.nota.isNotEmpty) _Detalle(etiqueta: 'Para cocina', texto: linea.nota),
               if (linea.salsas.isNotEmpty)
                 _Detalle(
                   etiqueta: 'Salsas',
@@ -463,4 +537,70 @@ class _PasoHistorial extends StatelessWidget {
 
   String _hora(DateTime f) => '${f.day.toString().padLeft(2, '0')}/'
       '${f.month.toString().padLeft(2, '0')} · ${horaEnPalabras(f)}';
+}
+
+class _BotonContacto extends StatelessWidget {
+  final IconData icono;
+  final String texto;
+  final VoidCallback onTap;
+  const _BotonContacto({required this.icono, required this.texto, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icono, size: 17, color: AppColors.mostaza),
+        label: Text(texto, style: AppTextStyles.heading(size: 12, color: AppColors.carbon)),
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: AppColors.borde),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      );
+}
+
+/// Un comprobante del pedido: su imagen (se toca para verla grande), el valor
+/// y si el validador dudó de que fuera un comprobante.
+class _Comprobante extends StatelessWidget {
+  final int idPedido;
+  final Map<String, dynamic> datos;
+  const _Comprobante({required this.idPedido, required this.datos});
+
+  @override
+  Widget build(BuildContext context) {
+    final indice = (datos['indice'] as num? ?? 0).toInt();
+    final url = Api.comprobante(idPedido, indice);
+    final imagen = Image.network(
+      url,
+      headers: Api.encabezadosImagen,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, color: AppColors.muted)),
+      loadingBuilder: (_, child, progreso) => progreso == null
+          ? child
+          : const Center(child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation(AppColors.mostaza))),
+    );
+    return GestureDetector(
+      onTap: () => showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          insetPadding: const EdgeInsets.all(14),
+          child: InteractiveViewer(child: Image.network(url, headers: Api.encabezadosImagen)),
+        ),
+      ),
+      child: SizedBox(
+        width: 120,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Container(color: AppColors.crema2, width: 120, child: imagen),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(datos['valor'] is num ? formatoPesos((datos['valor'] as num).round()) : 'Comprobante',
+              style: AppTextStyles.heading(size: 11.5)),
+          if (datos['dudoso'] == true)
+            Text('Revisar: no parecía comprobante', style: AppTextStyles.body(size: 9.5, color: AppColors.tomate)),
+        ]),
+      ),
+    );
+  }
 }

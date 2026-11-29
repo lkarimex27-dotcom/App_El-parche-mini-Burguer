@@ -111,6 +111,13 @@ class Api {
     return mapa['data'];
   }
 
+  /// Para pedir una imagen privada (un comprobante) con la sesión.
+  static Map<String, String> get encabezadosImagen =>
+      _token == null ? const {} : {'Authorization': 'Bearer $_token'};
+
+  /// La imagen de un comprobante de un pedido.
+  static String comprobante(int idPedido, int indice) => '$kApiUrl/pedidos/$idPedido/comprobantes/$indice';
+
   /// Las imágenes que el backend guarda en la base llegan como
   /// "/imagenes/12": se les pone delante el servidor.
   static String imagen(String? url) {
