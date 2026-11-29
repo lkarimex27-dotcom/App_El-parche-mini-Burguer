@@ -104,6 +104,7 @@ class _PerfilDomiciliarioScreenState extends State<PerfilDomiciliarioScreen> {
               child: TextButton.icon(
                 onPressed: () {
                   AppScope.usuarioSinEscuchar(context).cerrarSesion();
+                  AppScope.pedidosSinEscuchar(context).vaciar();
                   Navigator.of(context).pushAndRemoveUntil(
                       rutaConFundido(const LoginScreen()), (route) => false);
                 },

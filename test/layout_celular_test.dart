@@ -102,10 +102,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
-    // Las adiciones se escogen aquí, con la foto del plato a la vista.
+    // Como en la web: salsas, adiciones e indicaciones en secciones desplegables
+    await tester.scrollUntilVisible(find.text('Salsas'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Salsas'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Adiciones'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Adiciones'), findsOneWidget);
-    // Las salsas siguen en el carrito.
-    expect(find.text('Salsas'), findsNothing);
   });
 }
 

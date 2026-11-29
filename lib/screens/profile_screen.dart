@@ -164,6 +164,7 @@ class ProfileScreen extends StatelessWidget {
     final navigator = Navigator.of(context);
     final usuario = AppScope.usuarioSinEscuchar(context);
     final carrito = AppScope.carritoSinEscuchar(context);
+    final pedidos = AppScope.pedidosSinEscuchar(context);
 
     final salir = await showDialog<bool>(
       context: context,
@@ -188,6 +189,7 @@ class ProfileScreen extends StatelessWidget {
 
     if (salir == true) {
       usuario.cerrarSesion();
+      pedidos.vaciar();
       carrito.vaciar();
       navigator.pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginScreen()),

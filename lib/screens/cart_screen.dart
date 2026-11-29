@@ -5,11 +5,12 @@ import '../state/app_scope.dart';
 import '../state/cart_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
+import '../widgets/cantidad_editable.dart';
 import '../widgets/app_image.dart';
 import '../widgets/bebidas_sheet.dart';
-import '../widgets/extras_picker.dart';
 import '../widgets/primary_button.dart';
 import 'payment_screen.dart';
+import 'product_detail_screen.dart';
 import '../models/precio.dart';
 
 class CartScreen extends StatelessWidget {
@@ -70,7 +71,7 @@ class CartScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
               child: PrimaryButton(
-                label: 'Continuar al pago · ${formatoPesos(carrito.total)}',
+                label: 'Continuar al pago · ${formatoPesos(carrito.subtotal)}',
                 onPressed: () => _irAPagar(context, carrito),
               ),
             ),
@@ -83,7 +84,7 @@ class CartScreen extends StatelessWidget {
   /// manda al cliente a "Mis pedidos".
   Future<void> _irAPagar(BuildContext context, CartModel carrito) async {
     final enviado = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => PaymentScreen(total: carrito.total)),
+      MaterialPageRoute(builder: (_) => PaymentScreen(total: carrito.subtotal)),
     );
 
     if (enviado == true) {
@@ -119,302 +120,271 @@ class CartScreen extends StatelessWidget {
   }
 }
 
-class _LineaCarrito extends StatelessWidget {
+/// Un producto del carrito, como en la web: foto, nombre, lo que lleva, nota
+/// en rojo y su total; cantidad, Editar y borrar. «Detalles +» despliega
+/// salsas, adiciones, quitar ingredientes, indicaciones para cocina y
+/// «Separar 1 unidad».
+class _LineaCarrito extends StatefulWidget {
   final CartLine linea;
   final CartModel carrito;
 
   const _LineaCarrito({required this.linea, required this.carrito});
 
-  Future<void> _editarSalsas(BuildContext context) async {
-    final nuevas = await editarExtras(
-      context: context,
-      titulo: 'Salsas de ${linea.product.name}',
-      subtitulo: 'Elige todas las que quieras',
-      catalogo: kSalsas,
-      seleccionados: linea.salsas,
-    );
-    if (nuevas != null) carrito.actualizarSalsas(linea, nuevas);
-  }
+  @override
+  State<_LineaCarrito> createState() => _LineaCarritoState();
+}
 
-  /// Cambia la opción del producto (queso/tocineta, pollo/cerdo…) sin
-  /// tener que sacarlo del carrito y volverlo a agregar.
-  Future<void> _editarOpciones(BuildContext context) async {
-    for (final variante in linea.product.variantes) {
-      if (!context.mounted) return;
-      final elegida = await showModalBottomSheet<String>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        builder: (context) => _HojaOpciones(
-          variante: variante,
-          actual: linea.opciones[variante.titulo],
-        ),
-      );
-      if (elegida != null) {
-        carrito.actualizarOpcion(linea, variante.titulo, elegida);
+class _LineaCarritoState extends State<_LineaCarrito> {
+  bool _abierta = false;
+
+  CartLine get linea => widget.linea;
+  CartModel get carrito => widget.carrito;
+
+  /// Lo que lleva stock en esta línea: el producto (si es bebida) y cada adición,
+  /// con cuántas lleva por unidad.
+  List<(String, int)> _conStock() => [
+        if (stockDe(linea.product.name) != null) (linea.product.name, 1),
+        for (final a in linea.adiciones)
+          if (stockDe(a.nombre) != null) (a.nombre, linea.cantidadDe(a)),
+      ];
+
+  /// Cuántas unidades de la línea alcanzan con lo que hay (null = sin límite)
+  /// y el insumo que pone ese límite (para el aviso «No hay tanto…»).
+  (int?, String?) _limite() {
+    int? maximo;
+    String? nombre;
+    for (final (n, porUnidad) in _conStock()) {
+      final libres = stockDe(n)! - carrito.unidadesEnCarrito(n, sinLinea: linea);
+      final alcanza = libres <= 0 ? 0 : libres ~/ porUnidad;
+      if (maximo == null || alcanza < maximo) {
+        maximo = alcanza;
+        nombre = n;
       }
     }
+    return (maximo, nombre);
   }
+
+  void _editar() => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => ProductDetailScreen(product: linea.product, editar: linea)),
+      );
 
   @override
   Widget build(BuildContext context) {
+    final (sin, texto) = partesNota(linea.nota);
+    final (maximo, limitante) = _limite();
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borde),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppImage(
-                linea.product.imageAsset,
-                fallbackUrl: linea.product.imageUrl,
-                placeholderIcon: iconoDeCategoria(linea.product.category),
-                width: 62,
-                height: 62,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(linea.product.name,
-                        style: AppTextStyles.heading(size: 13)),
-                    const SizedBox(height: 2),
-                    Text(linea.resumen,
-                        style: AppTextStyles.body(
-                            size: 11, color: AppColors.muted)),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${formatoPesos(linea.precioUnitario)} c/u',
-                      style: AppTextStyles.body(
-                          size: 11, color: AppColors.mostaza),
-                    ),
-                  ],
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _abierta = !_abierta),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppImage(
+                  linea.product.imageAsset,
+                  fallbackUrl: linea.product.imageUrl,
+                  placeholderIcon: iconoDeCategoria(linea.product.category),
+                  width: 58,
+                  height: 58,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              ),
-              GestureDetector(
-                onTap: () => carrito.eliminar(linea),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppColors.tomate.withAlpha(25),
-                    borderRadius: BorderRadius.circular(10),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(linea.product.name, style: AppTextStyles.heading(size: 13.5)),
+                      if (linea.adiciones.isNotEmpty)
+                        Text(
+                          '+${linea.adiciones.map((a) => linea.cantidadDe(a) > 1 ? '${a.nombre} ×${linea.cantidadDe(a)}' : a.nombre).join(', ')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.body(size: 11.5, color: AppColors.muted),
+                        ),
+                      if (sin.isNotEmpty)
+                        Text('Sin ${sin.join(', ')}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.body(size: 11.5, weight: FontWeight.w600, color: AppColors.tomate)),
+                      if (texto.isNotEmpty)
+                        Text('Nota: $texto',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.body(size: 11.5, weight: FontWeight.w600, color: AppColors.tomate)),
+                      const SizedBox(height: 3),
+                      Text(formatoPesos(linea.total),
+                          style: AppTextStyles.heading(size: 14, color: AppColors.mostaza)),
+                    ],
                   ),
-                  child: const Icon(Icons.delete_outline_rounded,
-                      size: 18, color: AppColors.tomate),
                 ),
-              ),
-            ],
-          ),
-          if (linea.salsas.isNotEmpty ||
-              linea.adiciones.isNotEmpty ||
-              linea.opciones.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            // Lo que eligió: queso/tocineta, pollo/cerdo, sabor…
-            for (final o in linea.opciones.entries)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: _LineaDetalle(
-                  icono: Icons.tune_rounded,
-                  etiqueta: o.key,
-                  texto: o.value,
+                Padding(
+                  padding: const EdgeInsets.only(left: 6, top: 2),
+                  child: Text(_abierta ? 'Menos −' : 'Detalles +',
+                      style: AppTextStyles.body(size: 11.5, weight: FontWeight.w600, color: AppColors.muted)),
                 ),
-              ),
-            if (linea.salsas.isNotEmpty)
-              _ListaExtras(
-                icono: Icons.water_drop_outlined,
-                etiqueta: 'Salsas',
-                extras: linea.salsas,
-              ),
-            if (linea.adiciones.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              _ListaExtras(
-                icono: Icons.add_circle_outline,
-                etiqueta: 'Adiciones',
-                extras: linea.adiciones,
-              ),
-            ],
-          ],
-          // ── Personalización: solo para la comida ──
-          // Las adiciones NO están aquí: se escogen en la ficha del
-          // producto, con la foto del plato a la vista.
-          if (linea.product.permiteSalsas ||
-              linea.product.tieneVariantes) ...[
-            const SizedBox(height: 12),
-            Text('Personaliza tu pedido',
-                style:
-                    AppTextStyles.heading(size: 11.5, color: AppColors.muted)),
-            const SizedBox(height: 8),
-            if (linea.product.tieneVariantes) ...[
-              _BotonEditar(
-                icono: Icons.tune_rounded,
-                label: 'Opciones: ${linea.opciones.values.join(', ')}',
-                onTap: () => _editarOpciones(context),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (linea.product.permiteSalsas)
-              _BotonEditar(
-                icono: Icons.water_drop_outlined,
-                label: linea.salsas.isEmpty
-                    ? 'Salsas'
-                    : 'Salsas (${linea.salsas.length})',
-                onTap: () => _editarSalsas(context),
-              ),
-          ],
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child: Divider(height: 1, color: AppColors.borde),
+              ],
+            ),
           ),
+          const SizedBox(height: 10),
           Row(
             children: [
-              _QtyButton(
-                  icon: Icons.remove,
-                  onTap: () => carrito.cambiarCantidad(linea, -1)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Text('${linea.cantidad}',
-                    style: AppTextStyles.heading(size: 14)),
+              // El número se toca para escribir la cantidad; no deja pasar de lo
+              // que hay de las adiciones o bebidas que lleva
+              CantidadStepper(
+                compacto: true,
+                valor: linea.cantidad,
+                minimo: 1,
+                maximo: maximo,
+                nombre: limitante ?? linea.product.name,
+                onCambiar: (n) => carrito.fijarCantidad(linea, n),
               ),
-              _QtyButton(
-                  icon: Icons.add,
-                  onTap: () => carrito.cambiarCantidad(linea, 1)),
               const Spacer(),
-              Text(formatoPesos(linea.total),
-                  style:
-                      AppTextStyles.heading(size: 15, color: AppColors.carbon)),
+              // En un celular angosto solo el ícono (como la web en pantallas chicas)
+              Builder(builder: (context) {
+                final angosto = MediaQuery.sizeOf(context).width < 360;
+                final estilo = TextButton.styleFrom(
+                  backgroundColor: AppColors.mostaza.withValues(alpha: 0.1),
+                  padding: EdgeInsets.symmetric(horizontal: angosto ? 8 : 12),
+                  minimumSize: const Size(36, 36),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                );
+                const icono = Icon(Icons.edit_outlined, size: 16, color: AppColors.mostaza);
+                return angosto
+                    ? Tooltip(message: 'Editar', child: TextButton(onPressed: _editar, style: estilo, child: icono))
+                    : TextButton.icon(
+                        onPressed: _editar,
+                        icon: icono,
+                        label: Text('Editar',
+                            style: AppTextStyles.body(size: 12, weight: FontWeight.w600, color: AppColors.mostaza)),
+                        style: estilo,
+                      );
+              }),
+              const SizedBox(width: 6),
+              IconButton(
+                tooltip: 'Eliminar del carrito',
+                onPressed: () => carrito.eliminar(linea),
+                icon: const Icon(Icons.delete_outline_rounded, size: 20, color: AppColors.tomate),
+                style: IconButton.styleFrom(
+                  backgroundColor: AppColors.tomate.withValues(alpha: 0.08),
+                  minimumSize: const Size(36, 36),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
             ],
           ),
+          if (_abierta) _Detalles(linea: linea, carrito: carrito, sin: sin, texto: texto),
         ],
       ),
     );
   }
 }
 
-/// Fila de detalle de una línea (gaseosa, notas, etc.).
-class _LineaDetalle extends StatelessWidget {
-  final IconData icono;
-  final String etiqueta;
+/// Lo que se despliega con «Detalles +» (igual que la web).
+class _Detalles extends StatelessWidget {
+  final CartLine linea;
+  final CartModel carrito;
+  final Set<String> sin;
   final String texto;
+  const _Detalles({required this.linea, required this.carrito, required this.sin, required this.texto});
 
-  const _LineaDetalle({
-    required this.icono,
-    required this.etiqueta,
-    required this.texto,
-  });
+  Widget _titulo(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(t.toUpperCase(), style: AppTextStyles.heading(size: 10.5, color: AppColors.carbon)),
+      );
 
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icono, size: 13, color: AppColors.mostaza),
-        const SizedBox(width: 6),
-        Expanded(
-          child: RichText(
-            text: TextSpan(
-              style: AppTextStyles.body(size: 11, color: AppColors.muted),
-              children: [
-                TextSpan(
-                  text: '$etiqueta: ',
-                  style: AppTextStyles.heading(
-                      size: 10.5, color: AppColors.carbon),
-                ),
-                TextSpan(text: texto),
-              ],
-            ),
-          ),
-        ),
-      ],
+  Widget _chip(String t) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: AppColors.crema, borderRadius: BorderRadius.circular(100)),
+        child: Text(t, style: AppTextStyles.body(size: 11.5, color: AppColors.carbon)),
+      );
+
+  Widget _quitar(String ingrediente) {
+    final quitado = sin.contains(ingrediente.toLowerCase());
+    return FilterChip(
+      label: Text(ingrediente),
+      selected: quitado,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      selectedColor: AppColors.tomate.withValues(alpha: 0.1),
+      side: BorderSide(color: quitado ? AppColors.tomate : AppColors.borde),
+      labelStyle: AppTextStyles.body(size: 11.5, color: quitado ? AppColors.tomate : AppColors.carbon)
+          .copyWith(decoration: quitado ? TextDecoration.lineThrough : null),
+      onSelected: (_) {
+        final nuevo = {...sin};
+        quitado ? nuevo.remove(ingrediente.toLowerCase()) : nuevo.add(ingrediente.toLowerCase());
+        carrito.actualizarNota(linea, armarNota(nuevo, texto));
+      },
     );
   }
-}
-
-class _ListaExtras extends StatelessWidget {
-  final IconData icono;
-  final String etiqueta;
-  final Set<Extra> extras;
-
-  const _ListaExtras({
-    required this.icono,
-    required this.etiqueta,
-    required this.extras,
-  });
 
   @override
   Widget build(BuildContext context) {
-    final texto = extras
-        .map((e) =>
-            e.esGratis ? e.nombre : '${e.nombre} +${formatoPesos(e.precio)}')
-        .join(' · ');
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icono, size: 13, color: AppColors.mostaza),
-        const SizedBox(width: 6),
-        Expanded(
-          child: RichText(
-            text: TextSpan(
-              style: AppTextStyles.body(size: 11, color: AppColors.muted),
-              children: [
-                TextSpan(
-                  text: '$etiqueta: ',
-                  style: AppTextStyles.heading(
-                      size: 10.5, color: AppColors.carbon),
-                ),
-                TextSpan(text: texto),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _BotonEditar extends StatelessWidget {
-  final IconData icono;
-  final String label;
-  final VoidCallback onTap;
-
-  const _BotonEditar(
-      {required this.icono, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.crema,
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(color: AppColors.borde),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icono, size: 14, color: AppColors.mostaza),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
+    final ingredientes = linea.product.ingredientes;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 12),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.borde))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (linea.product.description.isNotEmpty) ...[
+            Text(linea.product.description,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.body(size: 11.5, weight: FontWeight.w600),
-              ),
-            ),
+                style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+            const SizedBox(height: 12),
           ],
-        ),
+          _titulo('Salsas'),
+          if (linea.salsas.isEmpty)
+            Text('Sin salsas', style: AppTextStyles.body(size: 12, color: AppColors.muted))
+          else
+            Wrap(spacing: 6, runSpacing: 6, children: [for (final s in linea.salsas) _chip(s.nombre)]),
+          const SizedBox(height: 12),
+          _titulo('Adiciones'),
+          if (linea.adiciones.isEmpty)
+            Text('Sin adiciones', style: AppTextStyles.body(size: 12, color: AppColors.muted))
+          else
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final a in linea.adiciones)
+                _chip('${a.nombre} ×${linea.cantidadDe(a)} · ${formatoPesos(a.precio * linea.cantidadDe(a))}'),
+            ]),
+          if (ingredientes.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _titulo('Quitar ingredientes'),
+            Wrap(spacing: 6, runSpacing: 6, children: [for (final i in ingredientes) _quitar(i)]),
+          ],
+          const SizedBox(height: 12),
+          _titulo('Especificaciones para la cocina'),
+          TextFormField(
+            key: ValueKey('nota-${linea.id}'),
+            initialValue: texto,
+            maxLength: 200,
+            style: AppTextStyles.body(size: 12.5),
+            decoration: InputDecoration(
+              hintText: 'Ej: carne bien asada, salsas aparte',
+              counterText: '',
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            onChanged: (t) => carrito.actualizarNota(linea, armarNota(sin, t)),
+          ),
+          if (linea.cantidad > 1)
+            TextButton(
+              onPressed: () => carrito.separarUna(linea),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+              child: Text('Separar 1 unidad con otras especificaciones',
+                  style: AppTextStyles.body(size: 12, weight: FontWeight.w600, color: AppColors.mostaza)),
+            ),
+        ],
       ),
     );
   }
@@ -435,12 +405,25 @@ class _Resumen extends StatelessWidget {
       child: Column(
         children: [
           _SummaryRow(
-            label: '${carrito.cantidadTotal} '
+            label: 'Subtotal · ${carrito.cantidadTotal} '
                 '${carrito.cantidadTotal == 1 ? "producto" : "productos"}',
             value: carrito.subtotal,
           ),
           const SizedBox(height: 6),
-          _SummaryRow(label: 'Domicilio', value: carrito.domicilio),
+          // El domicilio depende del barrio: se elige y se suma en el pago
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Domicilio',
+                  style: AppTextStyles.body(size: 12.5, color: AppColors.muted)),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text('Según tu barrio, en el pago',
+                    textAlign: TextAlign.end,
+                    style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+              ),
+            ],
+          ),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 10),
             child: Divider(height: 1),
@@ -448,9 +431,9 @@ class _Resumen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Total', style: AppTextStyles.heading(size: 14)),
-              Text(formatoPesos(carrito.total),
-                  style: AppTextStyles.heading(size: 16, color: AppColors.verde)),
+              Text('Total', style: AppTextStyles.heading(size: 15)),
+              Text(formatoPesos(carrito.subtotal),
+                  style: AppTextStyles.heading(size: 17, color: AppColors.mostaza)),
             ],
           ),
         ],
@@ -497,31 +480,6 @@ class _CarritoVacio extends StatelessWidget {
   }
 }
 
-class _QtyButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  const _QtyButton({required this.icon, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(100),
-      child: Container(
-        width: 28,
-        height: 28,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.crema2,
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(color: AppColors.borde),
-        ),
-        child: Icon(icon, size: 15, color: AppColors.carbon),
-      ),
-    );
-  }
-}
-
 class _SummaryRow extends StatelessWidget {
   final String label;
   final int value;
@@ -532,8 +490,11 @@ class _SummaryRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label,
-            style: AppTextStyles.body(size: 12.5, color: AppColors.muted)),
+        Flexible(
+          child: Text(label,
+              style: AppTextStyles.body(size: 12.5, color: AppColors.muted)),
+        ),
+        const SizedBox(width: 12),
         Text(formatoPesos(value), style: AppTextStyles.body(size: 12.5)),
       ],
     );
@@ -541,80 +502,6 @@ class _SummaryRow extends StatelessWidget {
 }
 
 /// Hoja para cambiar una opción del producto desde el carrito.
-class _HojaOpciones extends StatelessWidget {
-  final Variante variante;
-  final String? actual;
-
-  const _HojaOpciones({required this.variante, this.actual});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.crema,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(variante.titulo, style: AppTextStyles.heading(size: 15)),
-          const SizedBox(height: 12),
-          ...variante.opciones.map(
-            (o) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: GestureDetector(
-                onTap: () => Navigator.of(context).pop(o.nombre),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: o.nombre == actual
-                        ? const Color(0xFFFBF1DF)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: o.nombre == actual
-                          ? AppColors.mostaza
-                          : AppColors.borde,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        o.nombre == actual
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked,
-                        size: 17,
-                        color: o.nombre == actual
-                            ? AppColors.mostaza
-                            : AppColors.muted,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(o.nombre,
-                            style: AppTextStyles.body(
-                                size: 12.5, weight: FontWeight.w600)),
-                      ),
-                      Text(formatoPesos(o.precio),
-                          style: AppTextStyles.heading(
-                              size: 12, color: AppColors.muted)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Sección "Bebidas" del carrito: desde aquí se abre la lista de bebidas.
-/// Si ya hay alguna en el pedido, la nombra para que no se agregue doble
-/// sin darse cuenta.
 class _SeccionBebidas extends StatelessWidget {
   final CartModel carrito;
   const _SeccionBebidas({required this.carrito});

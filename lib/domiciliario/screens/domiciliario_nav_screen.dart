@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import '../../services/api.dart';
 import '../../admin/data/admin_mock.dart';
 import '../../screens/main_nav_screen.dart';
 import '../../state/app_scope.dart';
@@ -21,8 +24,15 @@ class _DomiciliarioNavScreenState extends State<DomiciliarioNavScreen> {
   @override
   void initState() {
     super.initState();
+    // Con sesión del backend: los domicilios reales, cada 20 segundos.
+    // Sin sesión (pruebas, modo demostración): los pedidos de ejemplo.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (Api.tieneSesion) {
+        _actualizar();
+        _reloj = Timer.periodic(const Duration(seconds: 20), (_) => _actualizar());
+        return;
+      }
       final usuario = AppScope.usuarioSinEscuchar(context);
       final pedidos = AppScope.pedidosSinEscuchar(context);
       if (pedidos.pedidosAsignados(usuario.email).isEmpty) {
@@ -34,6 +44,24 @@ class _DomiciliarioNavScreenState extends State<DomiciliarioNavScreen> {
         );
       }
     });
+  }
+
+  Timer? _reloj;
+
+  @override
+  void dispose() {
+    _reloj?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _actualizar() async {
+    if (!mounted) return;
+    final usuario = AppScope.usuarioSinEscuchar(context);
+    try {
+      await AppScope.pedidosSinEscuchar(context).cargarEntregas(usuario.email);
+    } on ApiError {
+      // Sin conexión: se siguen viendo los últimos guardados
+    }
   }
 
   @override

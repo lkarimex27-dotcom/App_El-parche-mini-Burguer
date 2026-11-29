@@ -12,6 +12,11 @@ class AdminRegistro {
   final double? cantidad;
   final double? valor;
 
+  /// Del backend: el id para sus rutas y el registro completo (para el ojo
+  /// «Ver detalle» y para editar). Vacíos en los de ejemplo.
+  final int? idBackend;
+  final Map<String, dynamic> datos;
+
   AdminRegistro({
     required this.id,
     required this.titulo,
@@ -19,6 +24,8 @@ class AdminRegistro {
     required this.estado,
     this.cantidad,
     this.valor,
+    this.idBackend,
+    this.datos = const {},
   });
 }
 
@@ -28,6 +35,19 @@ class AdminRepository extends ChangeNotifier {
 
   AdminRepository() {
     _sembrar();
+  }
+
+  /// Módulos que muestran los datos del backend: solo se consultan en la app.
+  final Set<ModuloAdmin> _delServidor = {};
+  bool esDelServidor(ModuloAdmin modulo) => _delServidor.contains(modulo);
+
+  /// Cambia los registros de ejemplo por los reales del backend.
+  void reemplazarConServidor(Map<ModuloAdmin, List<AdminRegistro>> datos) {
+    for (final e in datos.entries) {
+      _datos[e.key] = e.value;
+      _delServidor.add(e.key);
+    }
+    notifyListeners();
   }
 
   List<AdminRegistro> registros(ModuloAdmin modulo) =>

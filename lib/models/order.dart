@@ -116,6 +116,9 @@ class OrderLine {
   /// Opciones elegidas (queso/tocineta, pollo/cerdo, sabor…).
   final Map<String, String> opciones;
 
+  /// Indicaciones para cocina («Sin cebolla · bien asada»).
+  final String nota;
+
   const OrderLine({
     required this.productId,
     required this.nombre,
@@ -127,6 +130,7 @@ class OrderLine {
     this.salsas = const [],
     this.adiciones = const [],
     this.opciones = const {},
+    this.nota = '',
   });
 
   int get precioExtras => sumaExtras(salsas) + sumaExtras(adiciones);
@@ -212,6 +216,23 @@ class Order {
   /// Lo que le ha pasado al pedido, del más viejo al más nuevo.
   final List<OrderEvento> historial;
 
+  /// Del backend: su id (para las rutas /pedidos/:id), el estado del pago
+  /// (Pendiente, Abonado, Pagado…) y lo abonado por adelantado.
+  final int? idBackend;
+  String? estadoPago;
+  final int abono;
+
+  /// El estado tal cual lo tiene el backend (Por confirmar, Recibido,
+  /// Confirmado, En cocina…): de él sale el siguiente paso del pedido.
+  final String? estadoBackend;
+
+  /// Parte en efectivo y parte por transferencia.
+  final bool pagoMixto;
+
+  /// Comprobantes que envió el cliente (índice, valor, dudoso, fecha); la
+  /// imagen se pide aparte a /pedidos/:id/comprobantes/:indice.
+  final List<Map<String, dynamic>> comprobantes;
+
   Order({
     required this.id,
     required this.fecha,
@@ -229,6 +250,12 @@ class Order {
     this.comprobante,
     this.note,
     this.novedad,
+    this.idBackend,
+    this.estadoPago,
+    this.abono = 0,
+    this.estadoBackend,
+    this.pagoMixto = false,
+    this.comprobantes = const [],
     List<OrderEvento>? historial,
   }) : historial = historial ??
             [
@@ -240,6 +267,10 @@ class Order {
             ];
 
   int get total => subtotal + domicilio;
+
+  /// Cómo se nombra el pedido: «PED-0051» (el código del backend y de la
+  /// web) o «#1001» en los pedidos de ejemplo.
+  String get codigo => id.startsWith('PED-') ? id : '#$id';
 
   Order asignarADomiciliario(String domiciliarioIdNuevo) => Order(
         id: id,
@@ -258,8 +289,22 @@ class Order {
         comprobante: comprobante,
         note: note,
         novedad: novedad,
+        idBackend: idBackend,
+        estadoPago: estadoPago,
+        abono: abono,
+        estadoBackend: estadoBackend,
+        pagoMixto: pagoMixto,
+        comprobantes: comprobantes,
         historial: historial,
       );
+
+  /// Lo que el repartidor debe cobrar al entregar (como lo calcula el backend):
+  /// nada si ya está pagado; si hubo abono, el resto; si no, todo.
+  int get porCobrar => switch (estadoPago) {
+        'Pagado' => 0,
+        'Abonado' => (total - (abono > 0 ? abono : (total / 2).ceil())).clamp(0, total),
+        _ => total,
+      };
 
   /// Los pedidos grandes esperan el visto bueno del administrador antes
   /// de generar la orden de producción.

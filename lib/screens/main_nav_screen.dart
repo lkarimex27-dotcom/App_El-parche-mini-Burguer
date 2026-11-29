@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/product.dart';
 import '../state/app_scope.dart';
 import '../widgets/aparicion.dart';
 import '../widgets/app_header.dart';
@@ -70,7 +71,12 @@ class _MainNavScreenState extends State<MainNavScreen> {
             ),
           ),
           Expanded(
-            child: IndexedStack(index: _currentIndex, children: screens),
+            // Se redibuja cuando llega el menú del backend
+            child: ValueListenableBuilder<int>(
+              valueListenable: versionMenu,
+              builder: (_, __, ___) =>
+                  IndexedStack(index: _currentIndex, children: screens),
+            ),
           ),
         ],
       ),

@@ -129,6 +129,7 @@ class AdminProfileScreen extends StatelessWidget {
 
     if (salir != true || !context.mounted) return;
     AppScope.usuarioSinEscuchar(context).cerrarSesion();
+    AppScope.pedidosSinEscuchar(context).vaciar();
     AppScope.carritoSinEscuchar(context).vaciar();
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),

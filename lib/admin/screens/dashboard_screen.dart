@@ -9,6 +9,7 @@ import '../../widgets/aparicion.dart';
 import '../../widgets/app_image.dart';
 import '../../widgets/order_status_badge.dart';
 import '../data/admin_mock.dart';
+import '../data/indicadores.dart';
 import '../models/permisos.dart';
 import '../widgets/admin_card.dart';
 import '../widgets/admin_states.dart';
@@ -28,17 +29,22 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final usuario = AppScope.usuario(context);
     final pedidos = AppScope.pedidos(context).pedidos;
+    // Con sesión del backend, los números salen de las ventas, el inventario
+    // y los pedidos reales (ver data/indicadores.dart)
+    final ind = Indicadores.de(AppScope.admin(context), pedidos);
+    final ventasHoy = ind.ventasHoy;
 
     final porAprobar = pedidos.where((p) => p.requiereAprobacion).toList();
     final enCurso = pedidos.where((p) => !p.estaCerrado).length;
-    final ticketPromedio = pedidos.isEmpty
-        ? 0
-        : (pedidos.fold<int>(0, (sum, p) => sum + p.total) / pedidos.length)
-            .round();
+    final ticketPromedio = ind.ticketPromedio;
     const metaDiaria = 1500000;
     final cumplimientoMeta = ventasHoy / metaDiaria;
-    final entregadosHoy =
-        pedidos.where((p) => p.status == OrderStatus.entregado).length;
+    final hoy = DateTime.now();
+    final entregadosHoy = pedidos
+        .where((p) =>
+            p.status == OrderStatus.entregado &&
+            (!ind.reales || (p.fecha.year == hoy.year && p.fecha.month == hoy.month && p.fecha.day == hoy.day)))
+        .length;
 
     return Container(
       color: AppColors.crema,
@@ -56,13 +62,13 @@ class DashboardScreen extends StatelessWidget {
             orden: 1,
             child: Column(
               children: [
-                for (final insumo in insumosBajos)
+                for (final insumo in ind.insumosBajos)
                   _Alerta(
                     icono: Icons.warning_amber_rounded,
                     color:
                         insumo.esCritico ? AppColors.tomate : AppColors.ambar,
                     texto: '${insumo.nombre} por debajo del stock mínimo '
-                        '(${insumo.stock} de ${insumo.minimo} ${insumo.unidad})',
+                        '(${formatoCantidad(insumo.stock)} de ${formatoCantidad(insumo.minimo)} ${insumo.unidad})',
                     onTap: () => onAbrirModulo?.call(ModuloAdmin.inventario),
                   ),
                 for (final pedido in porAprobar)
@@ -70,7 +76,7 @@ class DashboardScreen extends StatelessWidget {
                     icono: Icons.pending_actions_rounded,
                     color: AppColors.mostaza,
                     texto:
-                        'Pedido #${pedido.id} por ${formatoPesos(pedido.total)} '
+                        'Pedido ${pedido.codigo} por ${formatoPesos(pedido.total)} '
                         'requiere aprobación',
                     onTap: () => onAbrirModulo?.call(ModuloAdmin.pedidos),
                   ),
@@ -87,6 +93,9 @@ class DashboardScreen extends StatelessWidget {
                     child: MetricCard(
                       etiqueta: 'Ventas hoy',
                       valor: formatoPesos(ventasHoy),
+                      detalle: ind.reales
+                          ? '${ind.numVentasHoy} ${ind.numVentasHoy == 1 ? 'venta' : 'ventas'}'
+                          : null,
                       icono: Icons.payments_outlined,
                       onTap: () => onAbrirModulo?.call(ModuloAdmin.ventas),
                     ),
@@ -192,7 +201,7 @@ class DashboardScreen extends StatelessWidget {
           const SizedBox(height: 22),
 
           // ── Ventas ──
-          const Aparicion(orden: 4, child: _Ventas()),
+          Aparicion(orden: 4, child: _Ventas(series: ind.series)),
           const SizedBox(height: 22),
 
           // ── Accesos rápidos ──
@@ -248,8 +257,13 @@ class DashboardScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Column(
                     children: [
-                      for (final v in masVendidos)
-                        if (v.producto != null) _FilaVendido(vendido: v),
+                      for (final v in ind.masVendidos) _FilaVendido(vendido: v),
+                      if (ind.masVendidos.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Text('Todavía no hay ventas para contar.',
+                              style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+                        ),
                     ],
                   ),
                 ),
@@ -409,28 +423,26 @@ class _Acceso extends StatelessWidget {
 }
 
 class _FilaVendido extends StatelessWidget {
-  final ProductoVendido vendido;
+  final Vendido vendido;
   const _FilaVendido({required this.vendido});
 
   @override
   Widget build(BuildContext context) {
-    final producto = vendido.producto!;
-
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
       leading: AppImage(
-        producto.imageAsset,
-        fallbackUrl: producto.imageUrl,
-        placeholderIcon: iconoDeCategoria(producto.category),
+        vendido.imageAsset,
+        fallbackUrl: vendido.imageUrl,
+        placeholderIcon: iconoDeCategoria(vendido.categoria),
         width: 40,
         height: 40,
         borderRadius: BorderRadius.circular(10),
       ),
-      title: Text(producto.name,
+      title: Text(vendido.nombre,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: AppTextStyles.body(size: 13, weight: FontWeight.w600)),
-      subtitle: Text(producto.category,
+      subtitle: Text(vendido.categoria,
           style: AppTextStyles.body(size: 11, color: AppColors.muted)),
       trailing: Text('${vendido.unidades}',
           style: AppTextStyles.heading(size: 15, color: AppColors.mostaza)),
@@ -458,14 +470,14 @@ class _FilaPedido extends StatelessWidget {
               children: [
                 Text(
                   principal == null
-                      ? 'Pedido #${pedido.id}'
+                      ? 'Pedido ${pedido.codigo}'
                       : '${principal.cantidad} × ${principal.nombre}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.body(size: 13, weight: FontWeight.w600),
                 ),
                 const SizedBox(height: 3),
-                Text('#${pedido.id} · ${pedido.fechaTexto}',
+                Text('${pedido.codigo} · ${pedido.fechaTexto}',
                     style:
                         AppTextStyles.body(size: 11, color: AppColors.muted)),
                 const SizedBox(height: 6),
@@ -485,7 +497,8 @@ class _FilaPedido extends StatelessWidget {
 /// Las ventas con su corte de tiempo: 7 días, mes o año. El total de arriba
 /// y las barras de abajo se recalculan con lo que se escoja.
 class _Ventas extends StatefulWidget {
-  const _Ventas();
+  final Map<PeriodoVentas, SerieVentas> series;
+  const _Ventas({required this.series});
 
   @override
   State<_Ventas> createState() => _VentasState();
@@ -532,21 +545,21 @@ class _VentasState extends State<_Ventas> {
                                 size: 11,
                                 color: AppColors.textoSuave(context))),
                         const SizedBox(height: 2),
-                        Text(formatoPesos(_periodo.total),
+                        Text(formatoPesos(widget.series[_periodo]!.total),
                             style: AppTextStyles.heading(
                                 size: 18, color: AppColors.verde)),
                       ],
                     ),
                   ),
-                  Text(_periodo.detalle,
+                  Text(widget.series[_periodo]!.detalle,
                       style: AppTextStyles.body(
                           size: 10.5, color: AppColors.textoSuave(context))),
                 ],
               ),
               const SizedBox(height: 14),
               VentasChart(
-                valores: _periodo.valores,
-                etiquetas: _periodo.etiquetas,
+                valores: widget.series[_periodo]!.valores,
+                etiquetas: widget.series[_periodo]!.etiquetas,
               ),
             ],
           ),

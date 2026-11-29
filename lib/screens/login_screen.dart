@@ -3,8 +3,8 @@ import '../admin/screens/admin_nav_screen.dart';
 import '../domiciliario/screens/domiciliario_nav_screen.dart';
 import '../empleado/screens/empleado_nav_screen.dart';
 import '../models/business_info.dart';
-import '../models/claves_panel.dart';
 import '../models/rol.dart';
+import '../services/api.dart';
 import '../state/app_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -17,6 +17,14 @@ import '../widgets/social_button.dart';
 import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 import 'main_nav_screen.dart';
+
+/// La pantalla con la que arranca cada rol (al entrar o al retomar la sesión).
+Widget pantallaDeInicio(Rol rol) {
+  if (rol.esDomiciliario) return const DomiciliarioNavScreen();
+  if (rol.esEmpleado) return const EmpleadoNavScreen();
+  if (rol.esDelPanel) return const AdminNavScreen();
+  return const MainNavScreen();
+}
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -31,6 +39,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
   bool _intentoEntrar = false;
+  bool _entrando = false;
 
   @override
   void dispose() {
@@ -39,44 +48,33 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _entrar() {
+  /// El backend valida el correo y la clave y dice el rol: cada quien entra
+  /// a lo suyo (ya no hay claves fijas de panel dentro de la app).
+  Future<void> _entrar() async {
     setState(() => _intentoEntrar = true);
 
     if (!_formKey.currentState!.validate()) {
       avisarCamposIncompletos(context);
       return;
     }
+    if (_entrando) return;
 
-    final usuario = AppScope.usuarioSinEscuchar(context);
-    usuario.iniciarSesionConCorreo(_emailController.text);
-
-    // Los paneles piden su clave. Si no cuadra se cierra la sesión: entrar
-    // como cliente "porque la clave falló" confundiría a quien se equivocó
-    // de tecla.
-    if (pideClave(usuario.rol) &&
-        !claveCorrecta(usuario.rol, _passwordController.text)) {
-      final panel = usuario.rol.label;
-      usuario.cerrarSesion();
-      avisarCamposIncompletos(
-        context,
-        'Contraseña incorrecta para el panel de $panel.',
-      );
-      return;
+    setState(() => _entrando = true);
+    try {
+      await AppScope.usuarioSinEscuchar(context)
+          .iniciarSesion(_emailController.text, _passwordController.text);
+      if (mounted) _abrirApp();
+    } on ApiError catch (e) {
+      if (mounted) avisarCamposIncompletos(context, e.mensaje);
+    } finally {
+      if (mounted) setState(() => _entrando = false);
     }
-
-    _abrirApp();
   }
 
   void _entrarCon(String proveedor) {
-    // TODO: conectar el SDK real de Google / Apple cuando esté el backend.
-    // Mientras tanto se usa el correo que ya haya escrito el cliente.
-    AppScope.usuarioSinEscuchar(context).iniciarSesionExterna(
-      proveedor: proveedor,
-      email: _emailController.text.trim().isEmpty
-          ? null
-          : _emailController.text.trim(),
-    );
-    _abrirApp();
+    // El backend todavía no tiene inicio de sesión con Google ni Apple
+    avisarCamposIncompletos(context,
+        'Entrar con $proveedor estará disponible pronto. Por ahora entra con tu correo.');
   }
 
   /// Cada rol a lo suyo: el repartidor a sus entregas, el empleado a su
@@ -84,19 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
   /// la app de siempre.
   void _abrirApp() {
     final rol = AppScope.usuarioSinEscuchar(context).rol;
-
-    final Widget destino;
-    if (rol.esDomiciliario) {
-      destino = const DomiciliarioNavScreen();
-    } else if (rol.esEmpleado) {
-      destino = const EmpleadoNavScreen();
-    } else if (rol.esDelPanel) {
-      destino = const AdminNavScreen();
-    } else {
-      destino = const MainNavScreen();
-    }
-
-    Navigator.of(context).pushReplacement(rutaConFundido(destino));
+    Navigator.of(context).pushReplacement(rutaConFundido(pantallaDeInicio(rol)));
   }
 
   @override
@@ -188,7 +174,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           const SizedBox(height: 10),
                           PrimaryButton(
-                              label: 'Iniciar sesión', onPressed: _entrar),
+                              label: _entrando ? 'Entrando…' : 'Iniciar sesión',
+                              onPressed: _entrando ? null : _entrar),
                           const SizedBox(height: 14),
                           Row(
                             children: [

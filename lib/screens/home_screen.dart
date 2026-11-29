@@ -30,7 +30,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _categoriaSeleccionada = 0;
 
-  Categoria get _categoria => kCategorias[_categoriaSeleccionada];
+  // Acotado: las categorías cambian cuando llega el menú del backend
+  Categoria get _categoria =>
+      kCategorias[_categoriaSeleccionada.clamp(0, kCategorias.length - 1)];
 
   void _abrirProducto(Product product) {
     Navigator.of(context).push(

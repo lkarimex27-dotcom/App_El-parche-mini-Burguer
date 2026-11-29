@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/business_info.dart';
 import '../models/documento.dart';
+import '../services/api.dart';
 import '../state/app_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -36,6 +37,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   /// Solo se valida en vivo después del primer intento de guardar, para no
   /// pintar todo de rojo apenas se abre la pantalla.
   bool _intentoGuardar = false;
+  bool _enviando = false;
 
   @override
   void dispose() {
@@ -48,30 +50,48 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _crearCuenta() {
+  /// La cuenta se crea en el backend en dos pasos: envía los datos (llega un
+  /// código de 6 dígitos al correo) y, con ese código, queda creada y abierta.
+  Future<void> _crearCuenta() async {
     setState(() => _intentoGuardar = true);
 
     if (!_formKey.currentState!.validate()) {
       avisarCamposIncompletos(context);
       return;
     }
+    if (_enviando) return;
 
-    // Se toman antes de navegar: después de cambiar de pantalla este
-    // context ya no sirve para buscarlos.
-    final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
+    final usuario = AppScope.usuarioSinEscuchar(context);
+    setState(() => _enviando = true);
+    try {
+      await usuario.solicitarRegistro(
+        nombre: _nombre.text,
+        email: _email.text,
+        telefono: _telefono.text,
+        contrasena: _password.text,
+        tipoDocumento: _tipoDocumento,
+        documento: _documento.text,
+      );
+    } on ApiError catch (e) {
+      if (mounted) avisarCamposIncompletos(context, e.mensaje);
+      return;
+    } finally {
+      if (mounted) setState(() => _enviando = false);
+    }
+    if (!mounted) return;
 
-    // Los datos de la cuenta quedan guardados y se usan en todo el resto
-    // de la app: encabezado, saludo del inicio, perfil y pedidos.
-    AppScope.usuarioSinEscuchar(context).registrar(
-      nombre: _nombre.text,
-      email: _email.text,
-      telefono: _telefono.text,
-      tipoDocumento: _tipoDocumento,
-      documento: _documento.text,
+    final creada = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DialogoCodigo(
+        correo: _email.text.trim(),
+        confirmar: (codigo) => usuario.confirmarRegistro(_email.text, codigo),
+      ),
     );
+    if (creada != true || !mounted) return;
 
-    navigator.pushAndRemoveUntil(
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pushAndRemoveUntil(
       rutaConFundido(const MainNavScreen()),
       (route) => false,
     );
@@ -273,7 +293,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             const SizedBox(height: 18),
 
                             PrimaryButton(
-                                label: 'Crear cuenta', onPressed: _crearCuenta),
+                                label: _enviando ? 'Enviando código…' : 'Crear cuenta',
+                                onPressed: _enviando ? null : _crearCuenta),
                             const SizedBox(height: 10),
                             GestureDetector(
                               onTap: () => Navigator.of(context).pop(),
@@ -322,6 +343,93 @@ class _OjoBoton extends StatelessWidget {
         size: 18,
         color: AppColors.muted,
       ),
+    );
+  }
+}
+
+/// Pide el código de 6 dígitos que llegó al correo y confirma la cuenta.
+class _DialogoCodigo extends StatefulWidget {
+  final String correo;
+  final Future<void> Function(String codigo) confirmar;
+
+  const _DialogoCodigo({required this.correo, required this.confirmar});
+
+  @override
+  State<_DialogoCodigo> createState() => _DialogoCodigoState();
+}
+
+class _DialogoCodigoState extends State<_DialogoCodigo> {
+  final _codigo = TextEditingController();
+  String? _error;
+  bool _confirmando = false;
+
+  @override
+  void dispose() {
+    _codigo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _confirmar() async {
+    if (_codigo.text.trim().length != 6) {
+      setState(() => _error = 'El código tiene 6 dígitos.');
+      return;
+    }
+    setState(() {
+      _confirmando = true;
+      _error = null;
+    });
+    try {
+      await widget.confirmar(_codigo.text);
+      if (mounted) Navigator.of(context).pop(true);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.mensaje);
+    } finally {
+      if (mounted) setState(() => _confirmando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text('Confirma tu correo', style: AppTextStyles.heading(size: 20)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Te enviamos un código de 6 dígitos a ${widget.correo}. Vence en 15 minutos.',
+              style: AppTextStyles.body(size: 13.5)),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _codigo,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            maxLength: 6,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            style: AppTextStyles.heading(size: 26).copyWith(letterSpacing: 10),
+            decoration: InputDecoration(
+              counterText: '',
+              hintText: '000000',
+              errorText: _error,
+              errorMaxLines: 3,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            onSubmitted: (_) => _confirmar(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _confirmando ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.mostaza),
+          onPressed: _confirmando ? null : _confirmar,
+          child: Text(_confirmando ? 'Confirmando…' : 'Crear cuenta'),
+        ),
+      ],
     );
   }
 }

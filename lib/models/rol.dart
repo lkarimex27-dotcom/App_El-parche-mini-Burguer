@@ -42,6 +42,15 @@ extension RolUi on Rol {
   bool get esEmpleado => this == Rol.empleado;
 }
 
+/// El rol de la app según los roles de la cuenta en el backend: el de más
+/// alcance manda (un administrador que también es cliente entra al panel).
+Rol rolDesdeBackend(List<String> roles) {
+  if (roles.contains('ADMINISTRADOR')) return Rol.administrador;
+  if (roles.contains('DOMICILIARIO')) return Rol.repartidor;
+  if (roles.any((r) => r != 'CLIENTE')) return Rol.empleado;
+  return Rol.cliente;
+}
+
 /// Busca un rol por su nombre guardado (útil cuando llegue del backend).
 /// Los nombres antiguos se aceptan para no invalidar sesiones previas.
 Rol rolPorNombre(String? nombre) {
