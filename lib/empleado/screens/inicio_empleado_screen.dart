@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../admin/data/admin_mock.dart';
+import '../../admin/data/indicadores.dart';
 import '../../admin/models/permisos.dart';
 import '../../admin/widgets/admin_card.dart';
 import '../../admin/widgets/admin_states.dart';
@@ -254,11 +254,13 @@ class _Alertas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (insumosBajos.isEmpty) return const SizedBox.shrink();
+    // Los insumos reales bajo su mínimo (o los de ejemplo, sin sesión)
+    final bajos = Indicadores.de(AppScope.admin(context), AppScope.pedidos(context).pedidos).insumosBajos;
+    if (bajos.isEmpty) return const SizedBox.shrink();
 
     return Column(
       children: [
-        for (final insumo in insumosBajos)
+        for (final insumo in bajos)
           Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
