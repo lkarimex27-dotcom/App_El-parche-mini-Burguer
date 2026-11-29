@@ -120,6 +120,8 @@ Order pedidoDesdeBackend(Map<String, dynamic> p, {String? domiciliario}) {
     idBackend: id,
     estadoPago: p['estado_pago']?.toString(),
     abono: (p['abono'] as num? ?? 0).round(),
+    estadoBackend: p['estado']?.toString(),
+    pagoMixto: p['pago_mixto'] == true,
     comprobantes: [
       for (final c in (p['comprobantes'] as List? ?? const []).whereType<Map>()) c.cast<String, dynamic>()
     ],
@@ -198,3 +200,41 @@ Future<void> entregarEnBackend(Order pedido, {int? efectivo, String? fotoDataUrl
     if (fotoDataUrl != null) 'foto': fotoDataUrl,
   });
 }
+
+// ───────────────────── Panel: estado y pago del pedido ─────────────────────
+
+/// Los pasos del pedido en el backend (solo hacia adelante).
+const kFlujoPedido = ['Por confirmar', 'Recibido', 'Confirmado', 'En cocina', 'En camino', 'Entregado'];
+
+/// El paso que sigue (null si ya terminó o está cancelado).
+String? siguienteEstado(Order p) {
+  final i = kFlujoPedido.indexOf(p.estadoBackend ?? 'Recibido');
+  return i < 0 || i >= kFlujoPedido.length - 1 ? null : kFlujoPedido[i + 1];
+}
+
+/// Contraentrega a domicilio (o la parte en efectivo de un pago mixto): lo
+/// cobra el domiciliario al entregar; el panel solo lo marca si pagó en el local.
+bool cobraEnPuerta(Order p) => p.direccion != null && (p.metodoPago == 'Efectivo' || p.pagoMixto);
+
+/// El backend avanza el pedido: al confirmarlo crea su orden de producción y
+/// en cocina descuenta los insumos (las mismas reglas del panel web).
+Future<void> avanzarPedidoEnBackend(Order p, String estado) =>
+    Api.post('/pedidos/${p.idBackend}/estado', {'estado': estado});
+
+/// Aprueba el comprobante con lo que llegó: queda «Pagado» (y nace su venta)
+/// o «Abonado» si cubre solo el abono.
+Future<void> aprobarPagoEnBackend(Order p, int valorRecibido) =>
+    Api.patch('/pedidos/${p.idBackend}', {'valor_recibido': valorRecibido});
+
+Future<void> rechazarPagoEnBackend(Order p, String motivo) => Api.patch('/pedidos/${p.idBackend}', {
+      'estado_pago': 'Rechazado',
+      'motivo_rechazo_pago': motivo.trim(),
+      'produccion_autorizada': false,
+    });
+
+/// Lo deja «Pagado» (y el backend crea su venta). Si lo iba a cobrar el
+/// domiciliario, es porque el cliente pagó en el local.
+Future<void> marcarPagadoEnBackend(Order p) => Api.patch('/pedidos/${p.idBackend}', {
+      'estado_pago': 'Pagado',
+      if (cobraEnPuerta(p)) 'pagado_en_local': true,
+    });

@@ -281,6 +281,8 @@ class OrdersModel extends ChangeNotifier {
         'idBackend': pedido.idBackend,
         'estadoPago': pedido.estadoPago,
         'abono': pedido.abono,
+        'estadoBackend': pedido.estadoBackend,
+        'pagoMixto': pedido.pagoMixto,
         'domiciliarioId': pedido.domiciliarioId,
         'historial': pedido.historial
             .map((evento) => {
@@ -332,6 +334,8 @@ class OrdersModel extends ChangeNotifier {
       idBackend: dato['idBackend'] as int?,
       estadoPago: dato['estadoPago'] as String?,
       abono: dato['abono'] as int? ?? 0,
+      estadoBackend: dato['estadoBackend'] as String?,
+      pagoMixto: dato['pagoMixto'] as bool? ?? false,
       domiciliarioId: dato['domiciliarioId'] as String?,
       historial: historial,
     );

@@ -222,6 +222,13 @@ class Order {
   String? estadoPago;
   final int abono;
 
+  /// El estado tal cual lo tiene el backend (Por confirmar, Recibido,
+  /// Confirmado, En cocina…): de él sale el siguiente paso del pedido.
+  final String? estadoBackend;
+
+  /// Parte en efectivo y parte por transferencia.
+  final bool pagoMixto;
+
   /// Comprobantes que envió el cliente (índice, valor, dudoso, fecha); la
   /// imagen se pide aparte a /pedidos/:id/comprobantes/:indice.
   final List<Map<String, dynamic>> comprobantes;
@@ -246,6 +253,8 @@ class Order {
     this.idBackend,
     this.estadoPago,
     this.abono = 0,
+    this.estadoBackend,
+    this.pagoMixto = false,
     this.comprobantes = const [],
     List<OrderEvento>? historial,
   }) : historial = historial ??
@@ -283,6 +292,8 @@ class Order {
         idBackend: idBackend,
         estadoPago: estadoPago,
         abono: abono,
+        estadoBackend: estadoBackend,
+        pagoMixto: pagoMixto,
         comprobantes: comprobantes,
         historial: historial,
       );
