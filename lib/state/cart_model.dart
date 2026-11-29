@@ -179,8 +179,75 @@ class CartModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Cambia una línea por lo que se eligió al editarla (en su mismo lugar).
+  void reemplazar(
+    CartLine vieja, {
+    Set<Extra>? salsas,
+    Set<Extra>? adiciones,
+    Map<String, String>? opciones,
+    Map<String, int>? cantidades,
+    String nota = '',
+    int cantidad = 1,
+  }) {
+    final i = _lineas.indexWhere((l) => l.id == vieja.id);
+    if (i < 0) return;
+    _lineas[i] = CartLine(
+      id: vieja.id,
+      product: vieja.product,
+      salsas: {...?salsas},
+      adiciones: {...?adiciones},
+      opciones: {...?opciones},
+      cantidades: {...?cantidades},
+      nota: nota.trim(),
+      cantidad: cantidad,
+    );
+    notifyListeners();
+  }
+
+  /// Las indicaciones para cocina de una línea («Sin cebolla · bien asada»).
+  void actualizarNota(CartLine linea, String nota) {
+    linea.nota = nota.trim().length > 200 ? nota.trim().substring(0, 200) : nota.trim();
+    notifyListeners();
+  }
+
+  /// Saca 1 unidad a su propia línea para darle otras indicaciones (como la web).
+  void separarUna(CartLine linea) {
+    final i = _lineas.indexWhere((l) => l.id == linea.id);
+    if (i < 0 || linea.cantidad < 2) return;
+    linea.cantidad -= 1;
+    _lineas.insert(
+      i + 1,
+      CartLine(
+        id: 'l${_contadorId++}',
+        product: linea.product,
+        salsas: {...linea.salsas},
+        adiciones: {...linea.adiciones},
+        opciones: {...linea.opciones},
+        cantidades: {...linea.cantidades},
+      ),
+    );
+    notifyListeners();
+  }
+
   void vaciar() {
     _lineas.clear();
     notifyListeners();
   }
 }
+
+/// La nota de cocina se guarda como «Sin cebolla, tomate · bien asada».
+/// Devuelve los ingredientes quitados (en minúscula) y el texto libre.
+(Set<String>, String) partesNota(String nota) {
+  final partes = nota.split(' · ');
+  if (partes.isNotEmpty && partes.first.startsWith('Sin ')) {
+    final sin = partes.first.substring(4).split(', ').map((s) => s.trim().toLowerCase()).where((s) => s.isNotEmpty);
+    return ({...sin}, partes.skip(1).join(' · ').trim());
+  }
+  return (<String>{}, nota.trim());
+}
+
+/// Lo contrario de [partesNota].
+String armarNota(Iterable<String> sin, String texto) => [
+      if (sin.isNotEmpty) 'Sin ${sin.join(', ').toLowerCase()}',
+      if (texto.trim().isNotEmpty) texto.trim(),
+    ].join(' · ');

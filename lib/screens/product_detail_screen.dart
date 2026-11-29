@@ -3,6 +3,7 @@ import '../models/extras.dart';
 import '../models/precio.dart';
 import '../models/product.dart';
 import '../state/app_scope.dart';
+import '../state/cart_model.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_form_field.dart';
@@ -16,7 +17,10 @@ import '../widgets/cantidad_editable.dart';
 /// stock (adiciones y gaseosas) no deja pedir más de lo que hay.
 class ProductDetailScreen extends StatefulWidget {
   final Product product;
-  const ProductDetailScreen({super.key, required this.product});
+  /// Una línea del carrito para editarla (salsas, adiciones, cantidad…), como
+  /// el «Editar» del carrito de la web. Al guardar la reemplaza.
+  final CartLine? editar;
+  const ProductDetailScreen({super.key, required this.product, this.editar});
 
   @override
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
@@ -36,7 +40,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   final _nota = TextEditingController();
 
   /// La opción elegida de cada variante (solo el menú de respaldo las tiene).
-  late final Map<String, String> _opciones = widget.product.opcionesPorDefecto;
+  late final Map<String, String> _opciones = {...widget.product.opcionesPorDefecto, ...?widget.editar?.opciones};
+
+  @override
+  void initState() {
+    super.initState();
+    final l = widget.editar;
+    if (l == null) return;
+    // Lo que ya tenía la línea del carrito
+    _cantidad = l.cantidad;
+    _salsas.addAll(l.salsas);
+    for (final a in l.adiciones) {
+      _unidades[a.id] = l.cantidadDe(a);
+    }
+    final (sin, texto) = partesNota(l.nota);
+    _sin.addAll(widget.product.ingredientes.where((i) => sin.contains(i.toLowerCase())));
+    _nota.text = texto;
+  }
 
   late _Seccion? _abierta = widget.product.permiteSalsas && kSalsas.isNotEmpty
       ? _Seccion.salsas
@@ -80,7 +100,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int? _maximoPorUnidad(String nombre) {
     final hay = stockDe(nombre);
     if (hay == null) return null;
-    final enCarrito = AppScope.carritoSinEscuchar(context).unidadesEnCarrito(nombre);
+    final enCarrito = AppScope.carritoSinEscuchar(context).unidadesEnCarrito(nombre, sinLinea: widget.editar);
     final libres = hay - enCarrito;
     return libres <= 0 ? 0 : libres ~/ _cantidad;
   }
@@ -89,7 +109,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int? get _maximoProducto {
     final hay = stockDe(_producto.name);
     if (hay == null) return null;
-    return hay - AppScope.carritoSinEscuchar(context).unidadesEnCarrito(_producto.name);
+    return hay - AppScope.carritoSinEscuchar(context).unidadesEnCarrito(_producto.name, sinLinea: widget.editar);
   }
 
   /// Al subir la cantidad del producto, cada adición se multiplica: si alguna
@@ -106,21 +126,30 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     }
   }
 
-  String get _notaParaCocina => [
-        if (_sin.isNotEmpty) 'Sin ${_sin.join(', ').toLowerCase()}',
-        if (_nota.text.trim().isNotEmpty) _nota.text.trim(),
-      ].join(' · ');
+  String get _notaParaCocina => armarNota(_sin, _nota.text);
 
   void _agregarAlCarrito() {
     final messenger = ScaffoldMessenger.of(context);
     final elegidas = _elegidas;
-    AppScope.carritoSinEscuchar(context).agregar(
+    final carrito = AppScope.carritoSinEscuchar(context);
+    final nota = _notaParaCocina.length > 200 ? _notaParaCocina.substring(0, 200) : _notaParaCocina;
+    final adiciones = {for (final e in elegidas) e.$1};
+    final cantidades = {for (final e in elegidas) e.$1.id: e.$2};
+    if (widget.editar != null) {
+      carrito.reemplazar(widget.editar!,
+          opciones: _opciones, salsas: _salsas, adiciones: adiciones, cantidades: cantidades,
+          nota: nota, cantidad: _cantidad);
+      Navigator.of(context).pop();
+      avisarExitoEn(messenger, '${_producto.name}: cambios guardados');
+      return;
+    }
+    carrito.agregar(
       product: _producto,
       opciones: _opciones,
       salsas: _salsas,
-      adiciones: {for (final e in elegidas) e.$1},
-      cantidades: {for (final e in elegidas) e.$1.id: e.$2},
-      nota: _notaParaCocina.length > 200 ? _notaParaCocina.substring(0, 200) : _notaParaCocina,
+      adiciones: adiciones,
+      cantidades: cantidades,
+      nota: nota,
       cantidad: _cantidad,
     );
     Navigator.of(context).pop();
@@ -236,7 +265,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(agotado ? 'Agotado' : 'Agregar · ${formatoPesos(_total)}',
+                    child: Text(agotado ? 'Agotado' : '${widget.editar != null ? 'Guardar' : 'Agregar'} · ${formatoPesos(_total)}',
                         style: AppTextStyles.heading(size: 15, color: Colors.white)),
                   ),
                 ),

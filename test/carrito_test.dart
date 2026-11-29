@@ -137,8 +137,9 @@ void main() {
       expect(find.text('Tu carrito está vacío'), findsOneWidget);
     });
 
-    testWidgets('se pueden agregar salsas desde el carrito', (tester) async {
-      final carrito = CartModel()..agregar(product: _clasica);
+    testWidgets('«Editar» abre el producto con lo que tenía y guarda en la misma línea (como la web)',
+        (tester) async {
+      final carrito = CartModel()..agregar(product: _clasica, cantidad: 2);
 
       await tester.pumpWidget(AppScope(
         carritoInicial: carrito,
@@ -146,16 +147,56 @@ void main() {
       ));
       await tester.pump();
 
-      await tester.tap(find.text('Salsas'));
+      await tester.tap(find.text('Editar'));
       await tester.pumpAndSettle();
-
       await tester.tap(find.text(_bbq.nombre));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Guardar'));
+      await tester.tap(find.textContaining('Guardar ·'));
       await tester.pumpAndSettle();
 
-      expect(carrito.lineas.first.salsas, contains(_bbq));
-      expect(carrito.subtotal, _clasica.price, reason: 'las salsas no cobran');
+      final linea = carrito.lineas.single;
+      expect(linea.salsas, contains(_bbq));
+      expect(linea.cantidad, 2, reason: 'conserva la cantidad que tenía');
+      expect(carrito.subtotal, _clasica.price * 2, reason: 'las salsas no cobran');
+    });
+
+    testWidgets('«Detalles +» deja quitar ingredientes, escribir para cocina y separar 1 unidad',
+        (tester) async {
+      final carrito = CartModel()..agregar(product: _clasica, cantidad: 2);
+      final ingrediente = _clasica.ingredientes.first;
+
+      await tester.pumpWidget(AppScope(
+        carritoInicial: carrito,
+        child: const MaterialApp(home: Scaffold(body: CartScreen())),
+      ));
+      await tester.pump();
+
+      await tester.tap(find.text('Detalles +'));
+      await tester.pumpAndSettle();
+      expect(find.text('SALSAS'), findsOneWidget);
+      expect(find.text('Sin adiciones'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilterChip, ingrediente));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'bien asada');
+      await tester.pumpAndSettle();
+      expect(carrito.lineas.single.nota, 'Sin ${ingrediente.toLowerCase()} · bien asada');
+      expect(find.text('Nota: bien asada'), findsOneWidget);
+
+      await tester.tap(find.text('Separar 1 unidad con otras especificaciones'));
+      await tester.pumpAndSettle();
+      expect(carrito.lineas.map((l) => (l.cantidad, l.nota)).toList(),
+          [(1, 'Sin ${ingrediente.toLowerCase()} · bien asada'), (1, '')]);
+    });
+
+    test('la nota de cocina se arma y se lee igual', () {
+      expect(armarNota(['Cebolla', 'Tomate'], ' bien asada '), 'Sin cebolla, tomate · bien asada');
+      final (sin, texto) = partesNota('Sin cebolla, tomate · bien asada');
+      expect(sin, {'cebolla', 'tomate'});
+      expect(texto, 'bien asada');
+      final (nada, solo) = partesNota('salsas aparte');
+      expect(nada, isEmpty);
+      expect(solo, 'salsas aparte');
     });
 
     testWidgets('el badge del bottom nav muestra cuántos productos hay',
