@@ -23,14 +23,18 @@ const Map<ModuloAdmin, String> moduloBackend = {
   ModuloAdmin.roles: 'ROLES_PERMISOS',
 };
 
-enum TipoCampo { texto, entero, decimal, telefono, correo, largo }
+/// opcion: se elige de [CampoEditable.opciones]; categoriaInsumo: de las
+/// categorías de insumos del backend (se manda su id).
+enum TipoCampo { texto, entero, decimal, telefono, correo, largo, opcion, categoriaInsumo }
 
 class CampoEditable {
   final String clave;
   final String etiqueta;
   final TipoCampo tipo;
   final bool obligatorio;
-  const CampoEditable(this.clave, this.etiqueta, {this.tipo = TipoCampo.texto, this.obligatorio = false});
+  final List<String> opciones;
+  const CampoEditable(this.clave, this.etiqueta,
+      {this.tipo = TipoCampo.texto, this.obligatorio = false, this.opciones = const []});
 }
 
 /// Cómo se anula un registro (como en el panel web):
@@ -145,6 +149,71 @@ const Map<ModuloAdmin, AccionesModulo> accionesPorModulo = {
   ModuloAdmin.devoluciones: AccionesModulo(
       ruta: '/devoluciones', anular: ModoAnular.filaConMotivo, posEstado: 9, posMotivo: 10),
 };
+
+/// Crear desde la app: solo lo pequeño (como en la web, con los mismos datos).
+class CrearModulo {
+  final String ruta;
+  final List<CampoEditable> campos;
+  /// Lo que se manda siempre (estado, stock 0…).
+  final Map<String, Object?> fijos;
+  final String aviso;
+  const CrearModulo(this.ruta, this.campos, {this.fijos = const {}, this.aviso = ''});
+}
+
+const kTiposDocumento = ['Cédula de Ciudadanía', 'Cédula Extranjería', 'NIT', 'Pasaporte'];
+
+const Map<ModuloAdmin, CrearModulo> crearPorModulo = {
+  ModuloAdmin.categorias: CrearModulo('/categorias-productos', [
+    CampoEditable('nombre_categoria', 'Nombre', obligatorio: true),
+    CampoEditable('descripcion', 'Descripción', tipo: TipoCampo.largo),
+  ], fijos: {'estado': 'ACTIVO'}),
+  ModuloAdmin.proveedores: CrearModulo('/proveedores', [
+    CampoEditable('nombre', 'Nombre', obligatorio: true),
+    CampoEditable('nit', 'NIT'),
+    CampoEditable('telefono', 'Teléfono', tipo: TipoCampo.telefono),
+    CampoEditable('correo', 'Correo', tipo: TipoCampo.correo),
+    CampoEditable('direccion', 'Dirección'),
+    CampoEditable('contacto', 'Persona de contacto'),
+  ], fijos: {'estado': 'ACTIVO'}),
+  ModuloAdmin.clientes: CrearModulo('/clientes', [
+    CampoEditable('nombre', 'Nombre', obligatorio: true),
+    CampoEditable('tipo_documento', 'Tipo de documento', tipo: TipoCampo.opcion, opciones: kTiposDocumento),
+    CampoEditable('documento', 'Documento (6 a 10 caracteres)'),
+    CampoEditable('telefono', 'Teléfono', tipo: TipoCampo.telefono),
+    CampoEditable('correo', 'Correo', tipo: TipoCampo.correo),
+    CampoEditable('direccion', 'Dirección'),
+  ], aviso: 'Con correo se le crea su cuenta y le llega una contraseña provisional.'),
+  // Lo mismo que manda la web al crear un insumo: el stock y el costo entran con las compras
+  ModuloAdmin.inventario: CrearModulo('/insumos', [
+    CampoEditable('nombre', 'Nombre', obligatorio: true),
+    CampoEditable('id_categoria', 'Categoría', tipo: TipoCampo.categoriaInsumo, obligatorio: true),
+    CampoEditable('medida', 'Medida', tipo: TipoCampo.opcion, opciones: ['g', 'ml', 'und'], obligatorio: true),
+    CampoEditable('minimo', 'Stock mínimo', tipo: TipoCampo.entero),
+  ], fijos: {'costo': 0, 'stock': 0, 'tiene_ficha_tecnica': false, 'estado': 'ACTIVO'},
+      aviso: 'El stock y el costo entran con las compras. Su ficha técnica se arma en la web.'),
+};
+
+/// Las categorías de insumos (nombre → id) para el formulario de crear.
+Future<Map<String, int>> categoriasDeInsumos() async => {
+      for (final c in await Api.lista('/categorias-insumos'))
+        if (c['estado'] != 'INACTIVO' && c['id_categoria'] is int) '${c['nombre_categoria']}': c['id_categoria'] as int,
+    };
+
+/// Crea el registro: los campos escritos (vacíos no se mandan) y los fijos.
+Future<void> crearRegistro(CrearModulo m, Map<String, Object?> valores) async {
+  final cuerpo = <String, Object?>{...m.fijos};
+  for (final c in m.campos) {
+    final v = valores[c.clave];
+    if (v is String) {
+      final convertido = _convertir(c, v);
+      if (convertido == null || (convertido is String && convertido.isEmpty)) continue;
+      cuerpo[c.clave] = convertido;
+    } else if (v != null) {
+      cuerpo[c.clave] = v;
+    }
+  }
+  await Api.post(m.ruta, cuerpo);
+}
 
 bool _activo(AdminRegistro r, AccionesModulo a) {
   if (a.posEstado != null) return !r.estado.toLowerCase().startsWith('anulad');

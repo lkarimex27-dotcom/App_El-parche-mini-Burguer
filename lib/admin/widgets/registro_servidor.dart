@@ -397,3 +397,145 @@ Future<void> eliminarRegistroServidor(BuildContext context, ModuloAdmin modulo, 
   if (seguro != true || !context.mounted) return;
   await _ejecutar(context, () => eliminarRegistro(accionesPorModulo[modulo]!, r), '${r.titulo} se eliminó.');
 }
+
+/// Si el usuario puede crear en ese módulo desde la app.
+bool puedeCrearServidor(BuildContext context, ModuloAdmin modulo) {
+  final m = moduloBackend[modulo];
+  return crearPorModulo.containsKey(modulo) && m != null && AppScope.usuarioSinEscuchar(context).puede(m, 'CREAR');
+}
+
+/// Formulario corto para crear (categoría, proveedor, cliente o insumo).
+Future<void> crearRegistroServidor(BuildContext context, ModuloAdmin modulo) async {
+  final m = crearPorModulo[modulo]!;
+  final controles = {
+    for (final c in m.campos)
+      if (c.tipo != TipoCampo.opcion && c.tipo != TipoCampo.categoriaInsumo) c.clave: TextEditingController()
+  };
+  final elegidos = <String, String?>{};
+  // Las categorías de insumos vienen del backend
+  Map<String, int> categorias = const {};
+  if (m.campos.any((c) => c.tipo == TipoCampo.categoriaInsumo)) {
+    try {
+      categorias = await categoriasDeInsumos();
+    } on ApiError catch (e) {
+      if (context.mounted) _aviso(ScaffoldMessenger.of(context), e.mensaje, error: true);
+      return;
+    }
+  }
+  if (!context.mounted) return;
+  String? error;
+  final guardar = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setSheet) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.superficie(sheet),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Nuevo en ${modulo.label.toLowerCase()}',
+                  style: AppTextStyles.heading(size: 17, color: AppColors.texto(sheet))),
+              if (m.aviso.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(m.aviso, style: AppTextStyles.body(size: 12.5, color: AppColors.textoSuave(sheet))),
+                ),
+              const SizedBox(height: 16),
+              for (final c in m.campos) ...[
+                if (c.tipo == TipoCampo.opcion || c.tipo == TipoCampo.categoriaInsumo)
+                  DropdownButtonFormField<String>(
+                    initialValue: elegidos[c.clave],
+                    isExpanded: true,
+                    items: [
+                      for (final o in c.tipo == TipoCampo.opcion ? c.opciones : categorias.keys.toList())
+                        DropdownMenuItem(value: o, child: Text(o, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => setSheet(() => elegidos[c.clave] = v),
+                    decoration: _decoracion(sheet, c),
+                  )
+                else
+                  TextField(
+                    controller: controles[c.clave],
+                    keyboardType: _teclado(c.tipo),
+                    minLines: 1,
+                    maxLines: c.tipo == TipoCampo.largo ? 4 : 1,
+                    style: AppTextStyles.body(size: 14, color: AppColors.texto(sheet)),
+                    decoration: _decoracion(sheet, c),
+                  ),
+                const SizedBox(height: 12),
+              ],
+              if (error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(error!, style: AppTextStyles.body(size: 12.5, color: AppColors.tomate)),
+                ),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(sheet).pop(false),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: const Text('Cancelar'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () {
+                      final falta = m.campos.where((c) => c.obligatorio &&
+                          (controles[c.clave]?.text.trim().isEmpty ?? (elegidos[c.clave] == null)));
+                      if (falta.isNotEmpty) {
+                        setSheet(() => error = 'Falta: ${falta.first.etiqueta.toLowerCase()}.');
+                        return;
+                      }
+                      Navigator.of(sheet).pop(true);
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.mostaza,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    child: const Text('Crear'),
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    ),
+  );
+  final valores = <String, Object?>{
+    for (final e in controles.entries) e.key: e.value.text,
+    for (final c in m.campos)
+      if (elegidos[c.clave] != null)
+        c.clave: c.tipo == TipoCampo.categoriaInsumo ? categorias[elegidos[c.clave]] : elegidos[c.clave],
+  };
+  // Sin dispose(): la hoja sigue dibujando los campos mientras se cierra (daba error al guardar)
+  if (guardar != true || !context.mounted) return;
+  final nombre = '${valores['nombre'] ?? valores['nombre_categoria'] ?? ''}'.trim();
+  await _ejecutar(context, () => crearRegistro(m, valores), '$nombre quedó creado.');
+}
+
+InputDecoration _decoracion(BuildContext context, CampoEditable c) => InputDecoration(
+      labelText: c.obligatorio ? '${c.etiqueta} *' : c.etiqueta,
+      filled: true,
+      fillColor: AppColors.fondo(context),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+    );
+
+TextInputType _teclado(TipoCampo t) => switch (t) {
+      TipoCampo.entero => TextInputType.number,
+      TipoCampo.decimal => const TextInputType.numberWithOptions(decimal: true),
+      TipoCampo.telefono => TextInputType.phone,
+      TipoCampo.correo => TextInputType.emailAddress,
+      _ => TextInputType.text,
+    };

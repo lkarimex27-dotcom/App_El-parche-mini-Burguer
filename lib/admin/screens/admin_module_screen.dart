@@ -39,10 +39,12 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
   Widget build(BuildContext context) {
     final repository = AppScope.admin(context);
     final registros = repository.buscar(widget.modulo, _texto);
-    // Con datos del servidor el módulo es de consulta: se edita en el panel web
+    // Con datos del servidor se crea en el backend, solo en los módulos
+    // pequeños (categorías, proveedores, clientes, insumos)
     final delServidor = repository.esDelServidor(widget.modulo);
-    final puedeCrear = !delServidor &&
-        puede(AppScope.usuario(context).rol, widget.modulo, Permiso.crear);
+    final puedeCrear = delServidor
+        ? puedeCrearServidor(context, widget.modulo)
+        : puede(AppScope.usuario(context).rol, widget.modulo, Permiso.crear);
 
     return Container(
       color: AppColors.fondo(context),
@@ -108,7 +110,9 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
                       Tooltip(
                         message: 'Crear',
                         child: FilledButton.icon(
-                          onPressed: () => _nuevo(context),
+                          onPressed: () => delServidor
+                              ? crearRegistroServidor(context, widget.modulo)
+                              : _nuevo(context),
                           icon: const Icon(Icons.add_rounded, size: 18),
                           label: Text('Nuevo',
                               style: AppTextStyles.heading(
@@ -142,7 +146,9 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
                         : 'Agrega el primer registro de ${widget.modulo.label.toLowerCase()}.',
                     accion: puedeCrear
                         ? FilledButton.icon(
-                            onPressed: () => _nuevo(context),
+                            onPressed: () => delServidor
+                              ? crearRegistroServidor(context, widget.modulo)
+                              : _nuevo(context),
                             icon: const Icon(Icons.add),
                             label: const Text('Crear'))
                         : null,
