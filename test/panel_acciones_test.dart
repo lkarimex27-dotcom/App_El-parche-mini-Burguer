@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:parche_mini_burger/admin/data/admin_repository.dart';
 import 'package:parche_mini_burger/admin/models/permisos.dart';
+import 'package:parche_mini_burger/admin/widgets/registro_servidor.dart';
 import 'package:parche_mini_burger/services/admin_acciones.dart';
 import 'package:parche_mini_burger/services/api.dart';
 
@@ -157,5 +158,15 @@ void main() {
     final c = {for (final x in detalleRegistro(ModuloAdmin.devoluciones, devolucion).campos) x.etiqueta: x.valor};
     expect(c['Tipo'], 'Reembolso');
     expect(c['Motivo'], 'No le gustó');
+  });
+
+  test('lo largo (ficha técnica, muchas líneas) va en página aparte; lo corto en la hoja', () {
+    final conFicha = AdminRegistro(id: 'i', titulo: 'Salsa', detalle: '', estado: 'Disponible', datos: {
+      'stock': 10, 'medida': 'ml',
+      'ficha': {'preparacion': 'Mezclar', 'ingredientes': [{'insumo': 'Aceite', 'cantidad': 5, 'medida': 'ml'}]},
+    });
+    final corto = AdminRegistro(id: 'c', titulo: 'Bebidas', detalle: '', estado: 'Activa', datos: {'descripcion': 'Frías'});
+    expect(esDetalleLargo(detalleRegistro(ModuloAdmin.inventario, conFicha)), isTrue);
+    expect(esDetalleLargo(detalleRegistro(ModuloAdmin.categorias, corto)), isFalse);
   });
 }

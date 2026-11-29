@@ -104,10 +104,57 @@ Future<bool> _ejecutar(BuildContext context, Future<void> Function() accion, Str
   }
 }
 
-/// El ojo: todo lo que tiene el registro, con nombres claros.
+/// El ojo: todo lo que tiene el registro, con nombres claros. Lo corto va
+/// en una hoja; lo largo (una ficha técnica, muchas líneas) en su propia
+/// página: los modales son para información breve.
 Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminRegistro r) {
   // La ficha técnica pone el costo de cada insumo con lo que hay en Inventario
   final detalle = detalleRegistro(modulo, r, insumos: AppScope.admin(context).registros(ModuloAdmin.inventario));
+
+  List<Widget> contenido(BuildContext c, VoidCallback cerrar) => [
+        DetalleServidorVista(modulo: modulo, titulo: r.titulo, estado: r.estado, detalle: detalle),
+        if (detalle.campos.isEmpty && detalle.lineas.isEmpty && detalle.ficha == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Text(r.detalle, style: AppTextStyles.body(size: 13, color: AppColors.texto(c))),
+          ),
+        const SizedBox(height: 10),
+        Builder(builder: (b) {
+          final p = PermisosRegistro.de(b, modulo, r);
+          if (!p.editar && !p.anular && !p.reactivar && !p.eliminar) return const SizedBox.shrink();
+          return AccionesSinVer(modulo: modulo, registro: r, alTerminar: cerrar);
+        }),
+      ];
+
+  if (esDetalleLargo(detalle)) {
+    return Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (pagina) => Scaffold(
+        backgroundColor: AppColors.superficie(pagina),
+        appBar: AppBar(
+          backgroundColor: AppColors.superficie(pagina),
+          elevation: 0,
+          scrolledUnderElevation: 0.5,
+          iconTheme: IconThemeData(color: AppColors.texto(pagina)),
+          title: Text(
+              switch (modulo) {
+                ModuloAdmin.fichasTecnicas => 'Ficha técnica',
+                ModuloAdmin.inventario => 'Detalle del insumo',
+                ModuloAdmin.productos => 'Detalle del producto',
+                _ => 'Detalle',
+              },
+              style: AppTextStyles.heading(size: 16, color: AppColors.texto(pagina))),
+        ),
+        body: SafeArea(
+          top: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            children: contenido(pagina, () => Navigator.of(pagina).pop()),
+          ),
+        ),
+      ),
+    ));
+  }
+
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -130,28 +177,15 @@ Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminR
               decoration: BoxDecoration(color: AppColors.borde, borderRadius: BorderRadius.circular(100)),
             ),
           ),
-          DetalleServidorVista(
-            modulo: modulo,
-            titulo: r.titulo,
-            estado: r.estado,
-            detalle: detalle,
-          ),
-          if (detalle.campos.isEmpty && detalle.lineas.isEmpty && detalle.ficha == null)
-            Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: Text(r.detalle, style: AppTextStyles.body(size: 13, color: AppColors.texto(context))),
-            ),
-          const SizedBox(height: 10),
-          Builder(builder: (c) {
-            final p = PermisosRegistro.de(c, modulo, r);
-            if (!p.editar && !p.anular && !p.reactivar && !p.eliminar) return const SizedBox.shrink();
-            return AccionesSinVer(modulo: modulo, registro: r, alTerminar: () => Navigator.of(sheet).pop());
-          }),
+          ...contenido(sheet, () => Navigator.of(sheet).pop()),
         ]),
       ),
     ),
   );
 }
+
+/// Un detalle con ficha técnica o con muchas líneas va en página aparte.
+bool esDetalleLargo(DetalleRegistro d) => d.ficha != null || d.lineas.length > 4;
 
 /// Las acciones dentro del detalle (sin el ojo, que ya está abierto).
 class AccionesSinVer extends StatelessWidget {
