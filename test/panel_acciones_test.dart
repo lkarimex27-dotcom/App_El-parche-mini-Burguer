@@ -95,10 +95,67 @@ void main() {
     });
     final filas = {for (final (k, v) in detalleDe(ModuloAdmin.productos, producto)) k: v};
     expect(filas['Nombre'], 'Hamburguesa Mini');
-    expect(filas['Precio'], '\$13.000');
+    // Con ficha, el precio va arriba junto al costo y la ganancia
+    expect(filas.containsKey('Precio'), isFalse);
+    expect(detalleRegistro(ModuloAdmin.productos, producto).precio, 13000);
     expect(filas['Categoría'], 'Hamburguesas');
-    expect(filas['Estado'], 'Activo');
-    expect(filas['Ficha técnica'], 'Pan 1 und');
+    // El estado va en el encabezado y la ficha en su propia sección
+    expect(filas.containsKey('Estado'), isFalse);
+    expect(filas.containsKey('Ficha técnica'), isFalse);
     expect(filas.containsKey('Imagenes'), isFalse);
+    expect(detalleRegistro(ModuloAdmin.productos, producto).imagen, endsWith('/api/imagenes/1'));
+  });
+
+  test('la ficha técnica trae costos por insumo (con unidades y paquetes) y los pasos', () {
+    final producto = AdminRegistro(id: 'pro-9', titulo: 'Mini', detalle: '', estado: 'Activo', datos: {
+      'precio': 13000,
+      'ficha': {
+        'version': 'v1.1',
+        'preparacion': '["Calentar la plancha.","Asar la carne."]',
+        'ingredientes': [
+          {'insumo': 'Carne', 'cantidad': 100, 'medida': 'g'},
+          {'insumo': 'Huevos', 'cantidad': 2, 'medida': 'und'},
+          {'insumo': 'Sal', 'cantidad': 1, 'medida': 'cucharada'},
+        ],
+      },
+    });
+    final insumos = [
+      AdminRegistro(id: 'a', titulo: 'Carne', detalle: '', estado: '', datos: {'nombre': 'Carne', 'medida': 'kg', 'costo': 20000}),
+      AdminRegistro(id: 'b', titulo: 'Huevos', detalle: '', estado: '', datos: {
+        'nombre': 'Huevos', 'medida': 'paq', 'costo': 15000, 'unidades_paquete': 30, 'contenido_unidad': 'und'}),
+      AdminRegistro(id: 'c', titulo: 'Sal', detalle: '', estado: '', datos: {'nombre': 'Sal', 'medida': 'kg', 'costo': 3000}),
+    ];
+    final ficha = fichaDe(producto, insumos)!;
+    expect(ficha.version, 'v1.1');
+    expect(ficha.pasos, ['Calentar la plancha.', 'Asar la carne.']);
+    expect(ficha.ingredientes[0].costo, 2000); // 100 g de algo a $20.000 el kg
+    expect(ficha.ingredientes[1].costo, 1000); // 2 de un paquete de 30 a $15.000
+    expect(ficha.ingredientes[2].costo, isNull); // una cucharada no se convierte a kg
+    expect(ficha.costoTotal, 3000);
+    expect(ficha.faltanCostos, isTrue);
+    // Los pasos viejos venían numerados en un texto
+    expect(pasosDePreparacion('1. se mezcla\n2.se licúa'), ['se mezcla', 'se licúa']);
+  });
+
+  test('las ventas, devoluciones y órdenes muestran sus productos y campos bien puestos', () {
+    final venta = AdminRegistro(id: 'v', titulo: '', detalle: '', estado: 'Activa', datos: {
+      'fila': ['VTA-1', 'Admin', 'Ana', '2026-11-26', 'Domicilio', 'Efectivo', 30500, 30500, '', 'PED-0051', 'Entregado',
+        '[{"product":"Mini","quantity":2,"unitPrice":13000,"sauces":["BBQ"]},{"product":"Huevo","quantity":1,"unitPrice":4500,"parentId":"x"}]'],
+    });
+    final d = detalleRegistro(ModuloAdmin.ventas, venta);
+    expect(d.lineas.map((l) => (l.nombre, l.cantidad, l.valor, l.adicion)).toList(),
+        [('Mini', '2 ×', 26000, false), ('Huevo', '1 ×', 4500, true)]);
+    expect(d.lineas.first.nota, 'Salsas: BBQ');
+    expect(d.totalLineas, isNull); // el total de la venta (con domicilio) está en Valores
+    final campos = {for (final c in d.campos) c.etiqueta: c.valor};
+    expect(campos['Total'], '\$30.500');
+    expect(campos['Estado del pedido'], 'Entregado');
+
+    final devolucion = AdminRegistro(id: 'd', titulo: '', detalle: '', estado: 'Activa', datos: {
+      'fila': ['DEV-1', 'VTA-1', 'Ana', 'No le gustó', 'Reembolso', '2026-11-20', '[]'],
+    });
+    final c = {for (final x in detalleRegistro(ModuloAdmin.devoluciones, devolucion).campos) x.etiqueta: x.valor};
+    expect(c['Tipo'], 'Reembolso');
+    expect(c['Motivo'], 'No le gustó');
   });
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../admin/data/admin_repository.dart';
 import '../admin/models/permisos.dart';
 import '../models/precio.dart';
@@ -283,59 +285,325 @@ String _formato(String clave, Object? v, [String medida = '']) {
   return s;
 }
 
-/// Las etiquetas de las filas del panel web (ventas, devoluciones, producción).
-const Map<ModuloAdmin, Map<int, String>> _columnasFila = {
-  ModuloAdmin.ventas: {
-    0: 'Código', 1: 'Vendedor', 2: 'Cliente', 3: 'Fecha', 4: 'Tipo', 5: 'Método de pago', 6: 'Subtotal',
-    7: 'Total', 8: 'Estado', 9: 'Pedido', 14: 'Motivo de anulación',
-  },
-  ModuloAdmin.devoluciones: {
-    0: 'Código', 1: 'Venta', 2: 'Cliente', 3: 'Tipo', 4: 'Motivo', 5: 'Fecha', 8: 'Total devuelto', 9: 'Estado',
-    10: 'Motivo de anulación',
-  },
-  ModuloAdmin.produccion: {
-    0: 'Código', 1: 'Productos', 2: 'Cantidad', 3: 'Prioridad', 4: 'Fecha', 5: 'Hora', 8: 'Estado',
-    9: 'Salida', 15: 'Pedido', 16: 'Observación',
-  },
+// ───────────────────────────── El ojo: «Ver detalle» ─────────────────────────────
+
+/// Un dato del detalle y la sección en la que va (Información, Contacto,
+/// Inventario, Valores, Novedades).
+class CampoDetalle {
+  final String grupo;
+  final String etiqueta;
+  final String valor;
+  const CampoDetalle(this.grupo, this.etiqueta, this.valor);
+}
+
+/// Una línea de una compra, venta, devolución u orden: «2 × Mini» y su valor.
+/// [adicion] = va debajo de la línea anterior (una adición de ese producto).
+class LineaDetalle {
+  final String nombre;
+  final String cantidad;
+  final String nota;
+  final int? valor;
+  final bool adicion;
+  const LineaDetalle(this.nombre, this.cantidad, {this.nota = '', this.valor, this.adicion = false});
+}
+
+/// Un insumo de la ficha técnica con su costo (null: su unidad no se convierte).
+class IngredienteFicha {
+  final String insumo;
+  final double cantidad;
+  final String medida;
+  final double? costo;
+  const IngredienteFicha(this.insumo, this.cantidad, this.medida, this.costo);
+}
+
+/// La ficha técnica como en la web: insumos, costo por unidad y pasos.
+class FichaDetalle {
+  final String nombre;
+  final String version;
+  final List<IngredienteFicha> ingredientes;
+  final List<String> pasos;
+  const FichaDetalle(this.nombre, this.version, this.ingredientes, this.pasos);
+
+  double get costoTotal => ingredientes.fold(0.0, (s, i) => s + (i.costo ?? 0));
+  bool get faltanCostos => ingredientes.any((i) => i.costo == null);
+}
+
+/// Todo lo que muestra el ojo de un registro.
+class DetalleRegistro {
+  final List<CampoDetalle> campos;
+  final String tituloLineas;
+  final List<LineaDetalle> lineas;
+  final int? totalLineas;
+  final List<(String, String)> historial;
+  final FichaDetalle? ficha;
+  final int? precio;
+  final String imagen;
+  /// Stock, mínimo y máximo de un insumo (para la barra), en su medida.
+  final (double, double, double?, String)? stock;
+  const DetalleRegistro({
+    this.campos = const [],
+    this.tituloLineas = '',
+    this.lineas = const [],
+    this.totalLineas,
+    this.historial = const [],
+    this.ficha,
+    this.precio,
+    this.imagen = '',
+    this.stock,
+  });
+}
+
+/// Las columnas de las filas del panel web (ventas, devoluciones, producción)
+/// con su sección. El estado va en el encabezado y las líneas aparte.
+const Map<ModuloAdmin, List<(int, String, String)>> _columnasFila = {
+  ModuloAdmin.ventas: [
+    (0, 'Código', 'Información'), (9, 'Pedido', 'Información'), (2, 'Cliente', 'Información'),
+    (1, 'Vendedor', 'Información'), (3, 'Fecha', 'Información'), (4, 'Tipo', 'Información'),
+    (10, 'Estado del pedido', 'Información'), (5, 'Método de pago', 'Valores'), (6, 'Subtotal', 'Valores'),
+    (7, 'Total', 'Valores'), (14, 'Motivo de anulación', 'Novedades'),
+  ],
+  // [0 código, 1 venta, 2 cliente, 3 comentario, 4 tipo, 5 fecha, 6 productos, 7 id, 8 total, 9 estado, 10 motivo de anulación]
+  ModuloAdmin.devoluciones: [
+    (0, 'Código', 'Información'), (1, 'Venta', 'Información'), (2, 'Cliente', 'Información'),
+    (4, 'Tipo', 'Información'), (5, 'Fecha', 'Información'), (3, 'Motivo', 'Información'),
+    (8, 'Total devuelto', 'Valores'), (10, 'Motivo de anulación', 'Novedades'),
+  ],
+  ModuloAdmin.produccion: [
+    (0, 'Código', 'Información'), (15, 'Pedido', 'Información'), (2, 'Cantidad', 'Información'),
+    (3, 'Prioridad', 'Información'), (4, 'Fecha', 'Información'), (5, 'Hora', 'Información'),
+    (9, 'Salida', 'Información'), (16, 'Observación', 'Novedades'),
+  ],
 };
 const Set<String> _filaDinero = {'Subtotal', 'Total', 'Total devuelto'};
+/// Dónde está la lista de productos en cada fila del panel.
+const Map<ModuloAdmin, int> _lineasFila = {
+  ModuloAdmin.ventas: 11,
+  ModuloAdmin.devoluciones: 6,
+  ModuloAdmin.produccion: 13,
+};
 
-/// Todo lo del registro, con nombres legibles (para el ojo «Ver detalle»).
-List<(String, String)> detalleDe(ModuloAdmin modulo, AdminRegistro r) {
+String _grupoDe(String clave) {
+  if (clave.startsWith('contacto') ||
+      const {'telefono', 'correo', 'direccion', 'direcciones', 'telefono_emergencia', 'barrio'}.contains(clave)) {
+    return 'Contacto';
+  }
+  if (const {'medida', 'stock', 'minimo', 'maximo', 'unidades_paquete', 'contenido_unidad', 'empaque', 'porcion'}
+      .contains(clave)) {
+    return 'Inventario';
+  }
+  if (_dinero.contains(clave)) return 'Valores';
+  if (const {'motivo_anulacion', 'motivo_devolucion', 'cantidad_devuelta'}.contains(clave)) return 'Novedades';
+  return 'Información';
+}
+
+double _num(Object? v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}') ?? 0;
+
+/// Los datos del registro con nombres claros, por sección (para el ojo).
+List<CampoDetalle> camposDe(ModuloAdmin modulo, AdminRegistro r) {
   final columnas = _columnasFila[modulo];
   final fila = r.datos['fila'];
   if (columnas != null && fila is List) {
     return [
-      for (final e in columnas.entries)
-        if (e.key < fila.length && '${fila[e.key] ?? ''}'.trim().isNotEmpty && !'${fila[e.key]}'.startsWith('['))
-          (
-            e.value,
-            _filaDinero.contains(e.value) && fila[e.key] is num
-                ? formatoPesos((fila[e.key] as num).round())
-                : '${fila[e.key]}'
+      for (final (i, etiqueta, grupo) in columnas)
+        if (i < fila.length && '${fila[i] ?? ''}'.trim().isNotEmpty && !'${fila[i]}'.startsWith('['))
+          CampoDetalle(
+            grupo,
+            etiqueta,
+            _filaDinero.contains(etiqueta) && fila[i] is num ? formatoPesos((fila[i] as num).round()) : '${fila[i]}',
           ),
     ];
   }
-  final salida = <(String, String)>[];
+  final salida = <CampoDetalle>[];
   for (final e in r.datos.entries) {
-    if (_ocultos.contains(e.key) || e.key.startsWith('id_')) continue;
+    // El estado va en el encabezado y las líneas de una compra, en su tabla
+    if (_ocultos.contains(e.key) || e.key.startsWith('id_') || e.key == 'estado' || e.key == 'detalles') continue;
+    // Un costo o precio en 0 no dice nada (un insumo no tiene precio de venta)
+    if (const {'costo', 'precio'}.contains(e.key) && _num(e.value) == 0) continue;
+    // Un producto no lleva stock propio (sale de su ficha): su «0» no dice nada
+    if (modulo != ModuloAdmin.inventario && const {'stock', 'minimo', 'maximo'}.contains(e.key) && _num(e.value) == 0) {
+      continue;
+    }
+    // Con ficha, el precio ya está arriba junto al costo y la ganancia
+    if (e.key == 'precio' && ((r.datos['ficha'] as Map?)?['ingredientes'] as List?)?.isNotEmpty == true) continue;
+    // Un insumo muestra su stock, mínimo y máximo (en su medida) en la tarjeta de arriba
+    if (modulo == ModuloAdmin.inventario && const {'stock', 'minimo', 'maximo', 'medida'}.contains(e.key)) continue;
     final texto = _formato(e.key, e.value, '${r.datos['medida'] ?? ''}');
     if (texto.trim().isEmpty) continue;
+    // El nombre ya es el título del detalle
+    if (const {'nombre', 'nombre_rol', 'insumo'}.contains(e.key) && texto.toLowerCase() == r.titulo.toLowerCase()) {
+      continue;
+    }
     final etiqueta = e.key == 'nombre_categoria' && modulo != ModuloAdmin.categorias
         ? 'Categoría'
         : _etiquetas[e.key] ?? (e.key[0].toUpperCase() + e.key.substring(1).replaceAll('_', ' '));
-    salida.add((etiqueta, texto));
-  }
-  // La ficha técnica completa de un producto
-  final ficha = r.datos['ficha'];
-  if (ficha is Map && ficha['ingredientes'] is List && (ficha['ingredientes'] as List).isNotEmpty) {
-    salida.add((
-      'Ficha técnica',
-      [
-        for (final i in (ficha['ingredientes'] as List).whereType<Map>())
-          '${i['insumo']} ${_formato('cantidad', i['cantidad'])} ${i['medida'] ?? ''}'.trim()
-      ].join('\n')
-    ));
+    salida.add(CampoDetalle(_grupoDe(e.key), etiqueta, texto));
   }
   return salida;
+}
+
+/// Lo mismo, en pares (etiqueta, valor).
+List<(String, String)> detalleDe(ModuloAdmin modulo, AdminRegistro r) =>
+    [for (final c in camposDe(modulo, r)) (c.etiqueta, c.valor)];
+
+/// Los pasos de la preparación: la web los guarda como lista JSON; los
+/// antiguos son un texto con un paso por renglón («1. se mezcla…»).
+List<String> pasosDePreparacion(Object? preparacion) {
+  final texto = '${preparacion ?? ''}'.trim();
+  if (texto.isEmpty) return const [];
+  try {
+    final lista = jsonDecode(texto);
+    if (lista is List) return [for (final p in lista) '$p'.trim()].where((p) => p.isNotEmpty).toList();
+  } catch (_) {
+    // Texto de antes: un paso por renglón
+  }
+  return texto
+      .split(RegExp(r'\r?\n'))
+      .map((p) => p.trim().replaceFirst(RegExp(r'^\d+\s*[.)-]\s*'), ''))
+      .where((p) => p.isNotEmpty)
+      .toList();
+}
+
+const _factor = {'g': ('masa', 1.0), 'kg': ('masa', 1000.0), 'ml': ('volumen', 1.0), 'L': ('volumen', 1000.0)};
+
+/// [cantidad] en [de] llevada a la unidad del insumo [a] (50 g de algo que se
+/// compra por kg = 0,05). Con paquete: 2 und de un paquete de 15 = 2/15 paq.
+/// null si no se puede convertir (una «cucharada» de algo comprado por kg).
+double? cantidadEnUnidad(double cantidad, String de, String a, {double? paquete, String unidadPaquete = 'und'}) {
+  if (de.trim().toLowerCase() == a.trim().toLowerCase()) return cantidad;
+  if (paquete != null && paquete > 0) {
+    if (a.trim() == 'paq') {
+      final dentro = cantidadEnUnidad(cantidad, de, unidadPaquete);
+      return dentro == null ? null : dentro / paquete;
+    }
+    if (de.trim() == 'paq') return cantidadEnUnidad(cantidad * paquete, unidadPaquete, a);
+  }
+  final x = _factor[de.trim()];
+  final y = _factor[a.trim()];
+  return x != null && y != null && x.$1 == y.$1 ? cantidad * x.$2 / y.$2 : null;
+}
+
+/// La ficha técnica de un producto (o de un insumo preparado), con el costo de
+/// cada insumo a su último precio de compra, como la calcula la web.
+FichaDetalle? fichaDe(AdminRegistro r, List<AdminRegistro> insumos) {
+  final ficha = r.datos['ficha'];
+  if (ficha is! Map) return null;
+  final ingredientes = (ficha['ingredientes'] as List? ?? const []).whereType<Map>().toList();
+  final pasos = pasosDePreparacion(ficha['preparacion']);
+  if (ingredientes.isEmpty && pasos.isEmpty) return null;
+  Map<String, dynamic>? insumoLlamado(String nombre) {
+    for (final i in insumos) {
+      final n = '${i.datos['nombre'] ?? i.titulo}';
+      if (n.toLowerCase().trim() == nombre.toLowerCase().trim()) return i.datos;
+    }
+    return null;
+  }
+
+  return FichaDetalle(
+    '${ficha['nombre'] ?? ''}'.trim(),
+    '${ficha['version'] ?? ''}'.trim().isEmpty ? 'v1.0' : '${ficha['version']}'.trim(),
+    [
+      for (final i in ingredientes)
+        () {
+          final nombre = '${i['insumo'] ?? ''}';
+          final cantidad = _num(i['cantidad']);
+          final medida = '${i['medida'] ?? 'und'}';
+          final insumo = insumoLlamado(nombre);
+          double? costo;
+          if (insumo != null) {
+            final enSuUnidad = cantidadEnUnidad(cantidad, medida, '${insumo['medida'] ?? medida}',
+                paquete: _num(insumo['unidades_paquete']) > 0 ? _num(insumo['unidades_paquete']) : null,
+                unidadPaquete: '${insumo['contenido_unidad'] ?? 'und'}');
+            costo = enSuUnidad == null ? null : enSuUnidad * _num(insumo['costo']);
+          }
+          return IngredienteFicha(nombre, cantidad, medida, costo);
+        }(),
+    ],
+    pasos,
+  );
+}
+
+List<Map> _jsonLista(Object? v) {
+  try {
+    final l = v is String ? jsonDecode(v) : v;
+    return l is List ? l.whereType<Map>().toList() : const [];
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Todo lo que muestra el ojo: datos por sección, líneas, historial, ficha.
+DetalleRegistro detalleRegistro(ModuloAdmin modulo, AdminRegistro r, {List<AdminRegistro> insumos = const []}) {
+  final d = r.datos;
+  final fila = d['fila'];
+  var lineas = <LineaDetalle>[];
+  var tituloLineas = '';
+  int? total;
+  var historial = <(String, String)>[];
+
+  if (modulo == ModuloAdmin.compras && d['detalles'] is List) {
+    tituloLineas = 'Insumos comprados';
+    lineas = [
+      for (final l in (d['detalles'] as List).whereType<Map>())
+        LineaDetalle(
+          '${l['insumo'] ?? ''}',
+          '${formatoCantidad(_num(l['cantidad']))} ${l['medida'] ?? ''}'.trim(),
+          nota: [
+            if ('${l['empaque'] ?? ''}'.isNotEmpty) '${l['empaque']}',
+            if (_num(l['costo_unitario']) > 0) 'a ${formatoPesos(_num(l['costo_unitario']).round())} c/u',
+          ].join(' · '),
+          valor: _num(l['subtotal']).round(),
+        ),
+    ];
+  }
+
+  final i = _lineasFila[modulo];
+  if (i != null && fila is List && i < fila.length) {
+    tituloLineas = modulo == ModuloAdmin.devoluciones
+        ? 'Productos devueltos'
+        : modulo == ModuloAdmin.produccion
+            ? 'Qué se prepara'
+            : 'Productos vendidos';
+    final crudas = _jsonLista(fila[i]);
+    var suma = 0;
+    for (final l in crudas) {
+      final cantidad = _num(l['quantity']);
+      final precio = _num(l['unitPrice']);
+      final valor = precio > 0 ? (cantidad * precio).round() : null;
+      suma += valor ?? 0;
+      final salsas = (l['sauces'] as List? ?? const []).map((s) => '$s').where((s) => s.isNotEmpty).toList();
+      lineas.add(LineaDetalle(
+        '${l['product'] ?? l['name'] ?? ''}',
+        '${formatoCantidad(cantidad)}${l['unit'] != null ? ' ${l['unit']}' : ' ×'}',
+        nota: [
+          if (salsas.isNotEmpty) 'Salsas: ${salsas.join(', ')}',
+          if ('${l['note'] ?? ''}'.trim().isNotEmpty) 'Nota: ${'${l['note']}'.trim()}',
+        ].join('\n'),
+        valor: valor,
+        adicion: l['parentId'] != null,
+      ));
+    }
+    // Solo la devolución no trae su total (en ventas y compras está en «Valores», con domicilio e IVA)
+    if (modulo == ModuloAdmin.devoluciones && suma > 0) total = suma;
+    if (modulo == ModuloAdmin.produccion && fila.length > 12) {
+      historial = [
+        for (final h in _jsonLista(fila[12])) ('${h['status'] ?? ''}', '${h['date'] ?? ''} ${h['time'] ?? ''}'.trim()),
+      ];
+    }
+  }
+
+  final imagenes = d['imagenes'];
+  final esInsumo = modulo == ModuloAdmin.inventario;
+  return DetalleRegistro(
+    campos: camposDe(modulo, r),
+    tituloLineas: tituloLineas,
+    lineas: lineas,
+    totalLineas: total,
+    historial: historial,
+    ficha: fichaDe(r, insumos),
+    precio: _num(d['precio']) > 0 ? _num(d['precio']).round() : null,
+    imagen: imagenes is List && imagenes.isNotEmpty ? Api.imagen('${imagenes.first}') : '',
+    stock: esInsumo && d['stock'] != null
+        ? (_num(d['stock']), _num(d['minimo']), d['maximo'] == null ? null : _num(d['maximo']), '${d['medida'] ?? 'und'}')
+        : null,
+  );
 }

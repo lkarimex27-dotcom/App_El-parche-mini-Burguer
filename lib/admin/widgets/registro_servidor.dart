@@ -8,6 +8,7 @@ import '../../theme/app_text_styles.dart';
 import '../data/admin_repository.dart';
 import '../data/sincronizar_panel.dart';
 import '../models/permisos.dart';
+import 'detalle_servidor.dart';
 
 /// Lo que el usuario puede hacer con un registro real, según su rol y lo que
 /// permite el módulo (lo mismo que en el panel web).
@@ -105,14 +106,15 @@ Future<bool> _ejecutar(BuildContext context, Future<void> Function() accion, Str
 
 /// El ojo: todo lo que tiene el registro, con nombres claros.
 Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminRegistro r) {
-  final filas = detalleDe(modulo, r);
+  // La ficha técnica pone el costo de cada insumo con lo que hay en Inventario
+  final detalle = detalleRegistro(modulo, r, insumos: AppScope.admin(context).registros(ModuloAdmin.inventario));
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (sheet) => DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.72,
+      initialChildSize: 0.8,
       maxChildSize: 0.95,
       builder: (_, scroll) => Container(
         decoration: BoxDecoration(
@@ -128,44 +130,17 @@ Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminR
               decoration: BoxDecoration(color: AppColors.borde, borderRadius: BorderRadius.circular(100)),
             ),
           ),
-          Row(children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: AppColors.mostaza.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(modulo.icono, color: AppColors.mostaza),
+          DetalleServidorVista(
+            modulo: modulo,
+            titulo: r.titulo,
+            estado: r.estado,
+            detalle: detalle,
+          ),
+          if (detalle.campos.isEmpty && detalle.lineas.isEmpty && detalle.ficha == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Text(r.detalle, style: AppTextStyles.body(size: 13, color: AppColors.texto(context))),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(r.titulo, style: AppTextStyles.heading(size: 17, color: AppColors.texto(context))),
-                Text(modulo.label, style: AppTextStyles.body(size: 12, color: AppColors.textoSuave(context))),
-              ]),
-            ),
-            _EstadoChip(texto: r.estado),
-          ]),
-          const SizedBox(height: 18),
-          for (final (etiqueta, valor) in filas)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.fondo(context),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.linea(context)),
-              ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(etiqueta.toUpperCase(),
-                    style: AppTextStyles.body(size: 10, weight: FontWeight.w600, color: AppColors.textoSuave(context))),
-                const SizedBox(height: 3),
-                SelectableText(valor, style: AppTextStyles.body(size: 13.5, color: AppColors.texto(context))),
-              ]),
-            ),
-          if (filas.isEmpty)
-            Text(r.detalle, style: AppTextStyles.body(size: 13, color: AppColors.texto(context))),
           const SizedBox(height: 10),
           Builder(builder: (c) {
             final p = PermisosRegistro.de(c, modulo, r);
@@ -385,24 +360,4 @@ Future<void> eliminarRegistroServidor(BuildContext context, ModuloAdmin modulo, 
   );
   if (seguro != true || !context.mounted) return;
   await _ejecutar(context, () => eliminarRegistro(accionesPorModulo[modulo]!, r), '${r.titulo} se eliminó.');
-}
-
-class _EstadoChip extends StatelessWidget {
-  final String texto;
-  const _EstadoChip({required this.texto});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = texto.toLowerCase();
-    final color = t.startsWith('anulad') || t.startsWith('inactiv') || t.contains('agotad')
-        ? AppColors.tomate
-        : t.contains('bajo') || t.contains('parte')
-            ? AppColors.mostaza
-            : AppColors.verde;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(100)),
-      child: Text(texto, style: AppTextStyles.heading(size: 11, color: color)),
-    );
-  }
 }
