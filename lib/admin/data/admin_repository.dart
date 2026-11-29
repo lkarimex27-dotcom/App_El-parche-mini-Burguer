@@ -12,6 +12,11 @@ class AdminRegistro {
   final double? cantidad;
   final double? valor;
 
+  /// Del backend: el id para sus rutas y el registro completo (para el ojo
+  /// «Ver detalle» y para editar). Vacíos en los de ejemplo.
+  final int? idBackend;
+  final Map<String, dynamic> datos;
+
   AdminRegistro({
     required this.id,
     required this.titulo,
@@ -19,6 +24,8 @@ class AdminRegistro {
     required this.estado,
     this.cantidad,
     this.valor,
+    this.idBackend,
+    this.datos = const {},
   });
 }
 

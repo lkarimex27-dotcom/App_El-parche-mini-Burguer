@@ -9,6 +9,7 @@ import '../models/permisos.dart';
 import '../widgets/admin_card.dart';
 import '../widgets/admin_search_bar.dart';
 import '../widgets/admin_states.dart';
+import '../widgets/registro_servidor.dart';
 import '../../widgets/app_image.dart';
 import '../../widgets/primary_button.dart';
 
@@ -95,7 +96,7 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
                                   size: 17, color: AppColors.texto(context))),
                           Text(
                             '${registros.length == 1 ? '1 registro' : '${registros.length} registros'}'
-                            '${delServidor ? ' · datos reales · se editan en la web' : ''}',
+                            '${delServidor ? ' · datos reales' : ''}',
                             style: AppTextStyles.body(
                                 size: 11,
                                 color: AppColors.textoSuave(context)),
@@ -166,7 +167,14 @@ class _AdminModuleScreenState extends State<AdminModuleScreen> {
                       onEstado: () => _cambiarEstado(context, registros[index]),
                       onAnular: () => _anular(context, registros[index]),
                       onEliminar: () => _eliminar(context, registros[index]),
-                      onDetalle: () => _detalle(context, registros[index]),
+                      // Datos reales: el ojo abre todo el registro y las
+                      // acciones van al backend (las mismas reglas de la web)
+                      onDetalle: () => delServidor
+                          ? verDetalleServidor(context, widget.modulo, registros[index])
+                          : _detalle(context, registros[index]),
+                      accionesServidor: delServidor
+                          ? AccionesRegistroBar(modulo: widget.modulo, registro: registros[index])
+                          : null,
                     ),
                   ),
           ),
@@ -623,6 +631,7 @@ class _RegistroCard extends StatelessWidget {
   final VoidCallback onAnular;
   final VoidCallback onEliminar;
   final VoidCallback onDetalle;
+  final Widget? accionesServidor;
 
   const _RegistroCard({
     required this.modulo,
@@ -634,6 +643,7 @@ class _RegistroCard extends StatelessWidget {
     required this.onAnular,
     required this.onEliminar,
     required this.onDetalle,
+    this.accionesServidor,
   });
 
   @override
@@ -663,7 +673,10 @@ class _RegistroCard extends StatelessWidget {
             Text(formatoPesos(registro.valor!.round()),
                 style: AppTextStyles.heading(size: 14, color: AppColors.verde)),
           ],
-          if (puedeEstado || puedeAnular || puedeEliminar) ...[
+          if (accionesServidor != null) ...[
+            Divider(height: 22, color: AppColors.linea(context)),
+            accionesServidor!,
+          ] else if (puedeEstado || puedeAnular || puedeEliminar) ...[
             Divider(height: 22, color: AppColors.linea(context)),
             Wrap(
               spacing: 8,

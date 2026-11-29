@@ -69,6 +69,7 @@ class Api {
       _enviar('PATCH', ruta, cuerpo);
   static Future<dynamic> put(String ruta, [Object? cuerpo]) =>
       _enviar('PUT', ruta, cuerpo);
+  static Future<dynamic> borrar(String ruta) => _enviar('DELETE', ruta);
 
   static Future<dynamic> _enviar(String metodo, String ruta,
       [Object? cuerpo]) async {
@@ -78,7 +79,7 @@ class Api {
       if (_token != null) 'Authorization': 'Bearer $_token',
     };
     final request = http.Request(metodo, uri)..headers.addAll(headers);
-    if (metodo != 'GET') request.body = jsonEncode(cuerpo ?? const {});
+    if (metodo != 'GET' && metodo != 'DELETE') request.body = jsonEncode(cuerpo ?? const {});
 
     final http.Response respuesta;
     try {
