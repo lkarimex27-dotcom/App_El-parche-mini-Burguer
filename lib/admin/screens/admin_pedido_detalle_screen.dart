@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../models/order.dart';
 import '../../models/precio.dart';
@@ -567,24 +568,28 @@ class _Comprobante extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final indice = (datos['indice'] as num? ?? 0).toInt();
-    final url = Api.comprobante(idPedido, indice);
-    final imagen = Image.network(
-      url,
-      headers: Api.encabezadosImagen,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, color: AppColors.muted)),
-      loadingBuilder: (_, child, progreso) => progreso == null
-          ? child
-          : const Center(child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation(AppColors.mostaza))),
+    final bytes = Api.comprobante(idPedido, indice);
+    final imagen = FutureBuilder<Uint8List?>(
+      future: bytes,
+      builder: (_, s) => s.connectionState != ConnectionState.done
+          ? const Center(
+              child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation(AppColors.mostaza)))
+          : s.data == null
+              ? const Center(child: Icon(Icons.broken_image_outlined, color: AppColors.muted))
+              : Image.memory(s.data!, fit: BoxFit.cover),
     );
     return GestureDetector(
-      onTap: () => showDialog<void>(
-        context: context,
-        builder: (_) => Dialog(
-          insetPadding: const EdgeInsets.all(14),
-          child: InteractiveViewer(child: Image.network(url, headers: Api.encabezadosImagen)),
-        ),
-      ),
+      onTap: () async {
+        final datosImagen = await bytes;
+        if (datosImagen == null || !context.mounted) return;
+        showDialog<void>(
+          context: context,
+          builder: (_) => Dialog(
+            insetPadding: const EdgeInsets.all(14),
+            child: InteractiveViewer(child: Image.memory(datosImagen)),
+          ),
+        );
+      },
       child: SizedBox(
         width: 120,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

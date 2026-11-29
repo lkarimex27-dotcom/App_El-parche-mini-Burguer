@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -111,12 +112,22 @@ class Api {
     return mapa['data'];
   }
 
-  /// Para pedir una imagen privada (un comprobante) con la sesión.
-  static Map<String, String> get encabezadosImagen =>
-      _token == null ? const {} : {'Authorization': 'Bearer $_token'};
+  static final Map<String, Future<Uint8List?>> _comprobantes = {};
 
-  /// La imagen de un comprobante de un pedido.
-  static String comprobante(int idPedido, int indice) => '$kApiUrl/pedidos/$idPedido/comprobantes/$indice';
+  /// La imagen de un comprobante (el backend la manda como data URL dentro de
+  /// `data.imagen`, igual que a la web). Se guarda en memoria: no se repite.
+  static Future<Uint8List?> comprobante(int idPedido, int indice) =>
+      _comprobantes.putIfAbsent('$idPedido/$indice', () async {
+        try {
+          final data = await get('/pedidos/$idPedido/comprobantes/$indice');
+          final url = data is Map ? data['imagen']?.toString() ?? '' : '';
+          final coma = url.indexOf(',');
+          return coma < 0 ? null : base64Decode(url.substring(coma + 1));
+        } catch (_) {
+          _comprobantes.remove('$idPedido/$indice');
+          return null;
+        }
+      });
 
   /// Las imágenes que el backend guarda en la base llegan como
   /// "/imagenes/12": se les pone delante el servidor.
