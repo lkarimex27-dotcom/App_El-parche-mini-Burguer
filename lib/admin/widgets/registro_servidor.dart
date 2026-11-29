@@ -122,7 +122,7 @@ Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminR
         Builder(builder: (b) {
           final p = PermisosRegistro.de(b, modulo, r);
           if (!p.editar && !p.anular && !p.reactivar && !p.eliminar) return const SizedBox.shrink();
-          return AccionesSinVer(modulo: modulo, registro: r, alTerminar: cerrar);
+          return AccionesSinVer(modulo: modulo, registro: r, alTerminar: cerrar, contexto: context);
         }),
       ];
 
@@ -192,7 +192,11 @@ class AccionesSinVer extends StatelessWidget {
   final ModuloAdmin modulo;
   final AdminRegistro registro;
   final VoidCallback alTerminar;
-  const AccionesSinVer({super.key, required this.modulo, required this.registro, required this.alTerminar});
+  /// La pantalla del módulo: el detalle se cierra antes de abrir el
+  /// formulario, y con su propio contexto (ya cerrado) no abría nada.
+  final BuildContext contexto;
+  const AccionesSinVer(
+      {super.key, required this.modulo, required this.registro, required this.alTerminar, required this.contexto});
 
   @override
   Widget build(BuildContext context) {
@@ -202,7 +206,7 @@ class AccionesSinVer extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: () {
               alTerminar();
-              f(context, modulo, registro);
+              if (contexto.mounted) f(contexto, modulo, registro);
             },
             icon: Icon(icono, size: 18, color: color),
             label: Text(texto, style: AppTextStyles.heading(size: 12, color: color)),
@@ -306,9 +310,7 @@ Future<void> editarRegistroServidor(BuildContext context, ModuloAdmin modulo, Ad
     ),
   );
   final valores = {for (final e in controles.entries) e.key: e.value.text};
-  for (final c in controles.values) {
-    c.dispose();
-  }
+  // Sin dispose(): la hoja sigue dibujando los campos mientras se cierra (daba error al guardar)
   if (guardar != true || !context.mounted) return;
   await _ejecutar(context, () => guardarEdicion(a, r, valores), 'Cambios guardados.');
 }
@@ -362,7 +364,7 @@ Future<void> anularRegistroServidor(BuildContext context, ModuloAdmin modulo, Ad
     ),
   );
   final texto = motivo.text;
-  motivo.dispose();
+  // Sin dispose(): el diálogo sigue dibujando los campos mientras se cierra (daba error al guardar)
   if (seguro != true || !context.mounted) return;
   await _ejecutar(context, () => cambiarEstado(a, r, activar: false, motivo: texto), '${r.titulo} quedó anulado.');
 }
