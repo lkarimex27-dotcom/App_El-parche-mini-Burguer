@@ -66,6 +66,9 @@ class AccionesRegistroBar extends StatelessWidget {
         );
     return Wrap(spacing: 8, runSpacing: 8, children: [
       boton(Icons.visibility_outlined, 'Ver', AppColors.carbon, () => verDetalleServidor(context, modulo, registro)),
+      if (modulo == ModuloAdmin.produccion && siguienteDeOrden(registro) != null && puedeMoverOrden(context, registro))
+        boton(Icons.arrow_forward_rounded, 'Pasar a ${siguienteDeOrden(registro)}', AppColors.verde,
+            () => avanzarOrdenServidor(context, registro)),
       if (p.editar)
         boton(Icons.edit_outlined, 'Editar', AppColors.mostaza, () => editarRegistroServidor(context, modulo, registro)),
       if (p.anular)
@@ -124,6 +127,23 @@ Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminR
           if (!p.editar && !p.anular && !p.reactivar && !p.eliminar) return const SizedBox.shrink();
           return AccionesSinVer(modulo: modulo, registro: r, alTerminar: cerrar, contexto: context);
         }),
+        if (modulo == ModuloAdmin.produccion && siguienteDeOrden(r) != null && puedeMoverOrden(context, r))
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: FilledButton.icon(
+              onPressed: () {
+                cerrar();
+                if (context.mounted) avanzarOrdenServidor(context, r);
+              },
+              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+              label: Text('Pasar a «${siguienteDeOrden(r)}»'),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.verde,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
       ];
 
   if (esDetalleLargo(detalle)) {
@@ -539,3 +559,60 @@ TextInputType _teclado(TipoCampo t) => switch (t) {
       TipoCampo.correo => TextInputType.emailAddress,
       _ => TextInputType.text,
     };
+
+// ───────────────────── Órdenes de producción: avanzar su estado ─────────────────────
+
+const kFlujoProduccion = ['Recibido', 'Confirmado', 'En cocina', 'En camino', 'Entregado'];
+
+/// El estado que sigue de una orden (null si terminó o es producto no conforme).
+String? siguienteDeOrden(AdminRegistro r) {
+  final fila = r.datos['fila'];
+  final actual = fila is List && fila.length > 8 && '${fila[8]}'.isNotEmpty ? '${fila[8]}' : 'Recibido';
+  final i = kFlujoProduccion.indexOf(actual);
+  return i < 0 || i >= kFlujoProduccion.length - 1 ? null : kFlujoProduccion[i + 1];
+}
+
+bool _esDePedido(AdminRegistro r) {
+  final fila = r.datos['fila'];
+  return fila is List && fila.length > 15 && '${fila[15]}'.trim().toUpperCase().startsWith('PED-');
+}
+
+/// Quien edita producción mueve cualquier orden; quien solo edita pedidos, la
+/// de un pedido (lo mismo que el backend).
+bool puedeMoverOrden(BuildContext context, AdminRegistro r) {
+  final u = AppScope.usuarioSinEscuchar(context);
+  return r.idBackend != null &&
+      (u.puede('ORDENES_PRODUCCION', 'EDITAR') || (_esDePedido(r) && u.puede('PEDIDOS', 'EDITAR')));
+}
+
+/// El backend mueve la orden: en cocina descuenta los insumos de su ficha (una
+/// vez); al terminar una orden a mano suma lo preparado; su pedido la sigue.
+Future<void> avanzarOrdenServidor(BuildContext context, AdminRegistro r) async {
+  final sig = siguienteDeOrden(r);
+  if (sig == null) return;
+  final codigo = (r.datos['fila'] as List).first;
+  final aviso = switch (sig) {
+    'En cocina' => 'Se descuentan del inventario los insumos de su ficha técnica.',
+    'En camino' => _esDePedido(r) ? 'Su pedido también queda «En camino».' : 'Lo preparado se suma al inventario.',
+    'Entregado' => 'Su pedido también queda entregado (si ya está pagado).',
+    _ => 'La orden pasa a «$sig».',
+  };
+  final seguro = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text('Pasar $codigo a «$sig»', style: AppTextStyles.heading(size: 15)),
+      content: Text(aviso, style: AppTextStyles.body(size: 13)),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Cancelar')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.verde),
+          onPressed: () => Navigator.of(d).pop(true),
+          child: const Text('Sí, pasar'),
+        ),
+      ],
+    ),
+  );
+  if (seguro != true || !context.mounted) return;
+  await _ejecutar(context, () => Api.post('/ordenes-produccion/${r.idBackend}/estado', {'estado': sig}),
+      '$codigo quedó «$sig».');
+}
