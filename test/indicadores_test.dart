@@ -4,6 +4,7 @@ import 'package:parche_mini_burger/admin/data/admin_repository.dart';
 import 'package:parche_mini_burger/admin/data/indicadores.dart';
 import 'package:parche_mini_burger/admin/models/permisos.dart';
 import 'package:parche_mini_burger/models/order.dart';
+import 'package:parche_mini_burger/models/precio.dart';
 
 /// Con datos del backend el dashboard cuenta las ventas, el inventario y los
 /// pedidos reales (nada de las cifras de ejemplo).
@@ -51,5 +52,13 @@ void main() {
 
   test('sin sesión del backend se usan los datos de ejemplo', () {
     expect(Indicadores.de(AdminRepository(), const []).reales, isFalse);
+  });
+
+  test('las cantidades se escriben como en Colombia', () {
+    expect(formatoCantidad(7000.0), '7.000');
+    expect(formatoCantidad(11850), '11.850');
+    expect(formatoCantidad(1.5), '1,5');
+    expect(formatoCantidad(0), '0');
+    expect(formatoCantidad(0.25), '0,25');
   });
 }

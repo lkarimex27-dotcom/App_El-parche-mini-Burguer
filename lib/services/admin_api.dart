@@ -129,10 +129,7 @@ String _t(Object? v, [String vacio = '']) {
 
 double _n(Object? v) => v is num ? v.toDouble() : double.tryParse(v?.toString() ?? '') ?? 0;
 
-String _cantidad(Object? v) {
-  final n = _n(v);
-  return n == n.roundToDouble() ? n.round().toString() : n.toStringAsFixed(2);
-}
+String _cantidad(Object? v) => formatoCantidad(_n(v));
 
 String _unir(List<Object?> partes) =>
     partes.map((p) => _t(p)).where((p) => p.isNotEmpty).join(' · ');

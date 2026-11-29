@@ -251,16 +251,23 @@ const _ocultos = {
   'requiere_cambio_contrasena', 'tiene_ficha_tecnica', 'fecha_actualizacion', 'correo_personal',
 };
 
-String _formato(String clave, Object? v) {
+/// Cantidades que se miden en la unidad del insumo (11.850 ml).
+const _conMedida = {'stock', 'minimo', 'maximo', 'porcion', 'cantidad', 'cantidad_devuelta'};
+
+String _formato(String clave, Object? v, [String medida = '']) {
   if (v == null) return '';
   if (v is bool) return v ? 'Sí' : 'No';
   if (v is num && _dinero.contains(clave)) return formatoPesos(v.round());
-  if (v is num) return v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
+  if (v is num) {
+    final n = formatoCantidad(v);
+    return _conMedida.contains(clave) && medida.isNotEmpty ? '$n $medida' : n;
+  }
   if (v is List) {
     return v.map((e) => e is Map ? (e['insumo'] ?? e['nombre'] ?? e.values.join(' ')).toString() : '$e').join(', ');
   }
   if (v is Map) return v.values.where((e) => e != null).join(' · ');
   final s = v.toString();
+  if (clave == 'tipo' && (s == 'INSUMO' || s == 'PRODUCTO')) return s == 'INSUMO' ? 'Insumo' : 'Producto';
   if (clave == 'estado') {
     return switch (s) {
       'ACTIVO' => 'Activo', 'INACTIVO' => 'Inactivo', 'REGISTRADA' => 'Registrada', 'ANULADA' => 'Anulada',
@@ -312,7 +319,7 @@ List<(String, String)> detalleDe(ModuloAdmin modulo, AdminRegistro r) {
   final salida = <(String, String)>[];
   for (final e in r.datos.entries) {
     if (_ocultos.contains(e.key) || e.key.startsWith('id_')) continue;
-    final texto = _formato(e.key, e.value);
+    final texto = _formato(e.key, e.value, '${r.datos['medida'] ?? ''}');
     if (texto.trim().isEmpty) continue;
     final etiqueta = e.key == 'nombre_categoria' && modulo != ModuloAdmin.categorias
         ? 'Categoría'

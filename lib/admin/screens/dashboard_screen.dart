@@ -68,7 +68,7 @@ class DashboardScreen extends StatelessWidget {
                     color:
                         insumo.esCritico ? AppColors.tomate : AppColors.ambar,
                     texto: '${insumo.nombre} por debajo del stock mínimo '
-                        '(${insumo.stock} de ${insumo.minimo} ${insumo.unidad})',
+                        '(${formatoCantidad(insumo.stock)} de ${formatoCantidad(insumo.minimo)} ${insumo.unidad})',
                     onTap: () => onAbrirModulo?.call(ModuloAdmin.inventario),
                   ),
                 for (final pedido in porAprobar)

@@ -1,3 +1,4 @@
+import '../../models/precio.dart';
 import 'package:flutter/material.dart';
 import '../../admin/data/indicadores.dart';
 import '../../admin/models/permisos.dart';
@@ -279,7 +280,7 @@ class _Alertas extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Va a faltar ${insumo.nombre.toLowerCase()}: quedan '
-                    '${insumo.stock} de ${insumo.minimo} ${insumo.unidad}',
+                    '${formatoCantidad(insumo.stock)} de ${formatoCantidad(insumo.minimo)} ${insumo.unidad}',
                     style: AppTextStyles.body(
                         size: 11.5, color: AppColors.texto(context)),
                   ),
