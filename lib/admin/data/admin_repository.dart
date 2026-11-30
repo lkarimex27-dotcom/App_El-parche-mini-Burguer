@@ -149,7 +149,6 @@ class AdminRepository extends ChangeNotifier {
           'En preparación',
           'En control de calidad',
           'Lista',
-          'No conforme'
         ];
       case ModuloAdmin.productos:
         return ['Activo', 'Agotado temporalmente', 'Inactivo'];
@@ -159,6 +158,8 @@ class AdminRepository extends ChangeNotifier {
         return ['Borrador', 'En revisión', 'Vigente', 'Archivada'];
       case ModuloAdmin.perdidas:
         return ['Registrada', 'En investigación', 'Aprobada', 'Descartada'];
+      case ModuloAdmin.noConformes:
+        return ['Pendiente', 'Reprocesado', 'Desechado'];
       case ModuloAdmin.proveedores:
         return ['Activo', 'En evaluación', 'Suspendido', 'Inactivo'];
       case ModuloAdmin.clientes:

@@ -30,6 +30,7 @@ class MasScreen extends StatelessWidget {
       ModuloAdmin.productos,
       ModuloAdmin.categorias,
       ModuloAdmin.fichasTecnicas,
+      ModuloAdmin.noConformes,
     ]),
     _Grupo('Comercial', [
       ModuloAdmin.ventas,

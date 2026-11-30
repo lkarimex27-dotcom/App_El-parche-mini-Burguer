@@ -182,6 +182,22 @@ Future<Map<ModuloAdmin, List<AdminRegistro>>> cargarModulosDelBackend() async {
                       estado: _t(f.elementAtOrNull(9), 'Activa'),
                       valor: _n(f.elementAtOrNull(8))),
             ]),
+    // Producto no conforme es su propio módulo (no un estado de la orden): solo se consulta
+    // Fila: [0 código, 1 productos, 2 insumo, 3 cantidad, 4 motivo, 5 fecha, 6 observación, 7 medida, 8 estado]
+    cargar(ModuloAdmin.noConformes, '/productos-no-conformes', (l) => [
+          for (final o in l)
+            if (_fila(o) case final f?)
+              AdminRegistro(
+                  id: 'pnc-${o['id']}', idBackend: o['id'] as int?, datos: {'fila': f},
+                  titulo: '${_t(f.elementAtOrNull(0))} · ${_t(f.elementAtOrNull(1), _t(f.elementAtOrNull(2)))}',
+                  detalle: _unir([
+                    '${_cantidad(f.elementAtOrNull(3))} ${_t(f.elementAtOrNull(7))}'.trim(),
+                    _t(f.elementAtOrNull(4)),
+                    _t(f.elementAtOrNull(5)),
+                  ]),
+                  estado: _t(f.elementAtOrNull(8), 'Pendiente'),
+                  cantidad: _n(f.elementAtOrNull(3))),
+        ]),
     cargar(
         ModuloAdmin.produccion,
         '/ordenes-produccion',

@@ -27,6 +27,9 @@ void main() {
         '/proveedores' when request.method == 'GET' => [
             {'id_proveedor': 1, 'nombre': 'Carnes del Valle', 'telefono': '3001112233', 'estado': 'ACTIVO'},
           ],
+        '/productos-no-conformes' when request.method == 'GET' => [
+            {'id': 3, 'datos_panel': ['PNC-0003', 'Hamburguesa Sencilla', '', 2, 'Pan quemado', '2026-11-29', '', 'und', 'Pendiente']},
+          ],
         '/insumos' when request.method == 'GET' => [
             {'id_insumo_producto': 7, 'nombre': 'Pan', 'medida': 'und', 'stock': 40, 'minimo': 6, 'estado': 'ACTIVO'},
           ],
@@ -101,6 +104,15 @@ void main() {
     await abrir(tester, ModuloAdmin.inventario);
     expect(find.text('Pan'), findsOneWidget);
     expect(find.text('Ver'), findsOneWidget);
+    expect(find.text('Nuevo'), findsNothing);
+    expect(find.text('Editar'), findsNothing);
+    expect(find.text('Eliminar'), findsNothing);
+  });
+
+  testWidgets('producto no conforme es un módulo que solo se consulta', (tester) async {
+    await abrir(tester, ModuloAdmin.noConformes);
+    expect(find.text('PNC-0003 · Hamburguesa Sencilla'), findsOneWidget);
+    expect(find.textContaining('Pan quemado'), findsOneWidget);
     expect(find.text('Nuevo'), findsNothing);
     expect(find.text('Editar'), findsNothing);
     expect(find.text('Eliminar'), findsNothing);

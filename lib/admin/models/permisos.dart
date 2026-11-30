@@ -12,6 +12,7 @@ enum ModuloAdmin {
   categorias,
   fichasTecnicas,
   perdidas,
+  noConformes,
   proveedores,
   clientes,
   ventas,
@@ -42,6 +43,8 @@ extension ModuloAdminUi on ModuloAdmin {
         return 'Fichas técnicas';
       case ModuloAdmin.perdidas:
         return 'Pérdidas';
+      case ModuloAdmin.noConformes:
+        return 'Producto no conforme';
       case ModuloAdmin.proveedores:
         return 'Proveedores';
       case ModuloAdmin.clientes:
@@ -79,6 +82,8 @@ extension ModuloAdminUi on ModuloAdmin {
         return Icons.description_outlined;
       case ModuloAdmin.perdidas:
         return Icons.report_gmailerrorred_outlined;
+      case ModuloAdmin.noConformes:
+        return Icons.rule_outlined;
       case ModuloAdmin.proveedores:
         return Icons.local_shipping_outlined;
       case ModuloAdmin.clientes:

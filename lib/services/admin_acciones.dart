@@ -15,6 +15,7 @@ const Map<ModuloAdmin, String> moduloBackend = {
   ModuloAdmin.fichasTecnicas: 'PRODUCTOS',
   ModuloAdmin.categorias: 'CATEGORIAS_PRODUCTO',
   ModuloAdmin.perdidas: 'PERDIDA_INSUMOS',
+  ModuloAdmin.noConformes: 'PRODUCTO_NO_CONFORME',
   ModuloAdmin.proveedores: 'PROVEEDORES',
   ModuloAdmin.clientes: 'CLIENTES',
   ModuloAdmin.ventas: 'VENTAS',
