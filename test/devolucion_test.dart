@@ -56,8 +56,13 @@ void main() {
   test('registrar una Reposición guarda la devolución y su orden en el servidor', () async {
     final enviadas = <String, List>{};
     Api.cliente = MockClient((r) async {
-      enviadas[r.url.path.replaceFirst('/api', '')] = (jsonDecode(r.body) as Map)['datos_panel'] as List;
-      return http.Response(jsonEncode({'ok': true, 'data': {'id': 1}}), 201, headers: {'content-type': 'application/json'});
+      final ruta = r.url.path.replaceFirst('/api', '');
+      final fila = (jsonDecode(r.body) as Map)['datos_panel'] as List;
+      enviadas[ruta] = fila;
+      // El servidor cambia el código si chocaba con otro (dos devoluciones a la vez)
+      final guardada = ruta == '/devoluciones' ? ['DEV-0042', ...fila.skip(1)] : fila;
+      return http.Response(jsonEncode({'ok': true, 'data': {'id': 1, 'datos_panel': guardada}}), 201,
+          headers: {'content-type': 'application/json'});
     });
     addTearDown(() => Api.cliente = http.Client());
 
@@ -69,8 +74,9 @@ void main() {
       comentario: 'Pan quemado',
       ahora: hoy,
     );
-    expect(codigo, 'DEV-0001');
+    expect(codigo, 'DEV-0042');
     expect(enviadas['/devoluciones']![4], 'Reposición');
-    expect(enviadas['/ordenes-produccion']![15], 'DEV-0001');
+    // La orden de reposición queda ligada al código que guardó el servidor
+    expect(enviadas['/ordenes-produccion']![15], 'DEV-0042');
   });
 }

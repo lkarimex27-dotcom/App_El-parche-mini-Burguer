@@ -180,17 +180,21 @@ Future<String> registrarDevolucion({
   if (bloqueo.isNotEmpty) throw ApiError(409, bloqueo);
   if (comentario.trim().isEmpty) throw const ApiError(400, 'Escribe por qué se devuelve.');
   final fila = filaDevolucion(venta: venta, devoluciones: devoluciones, tipo: tipo, comentario: comentario, hoy: hoy);
-  final orden = tipo == 'Reposición' ? filaReposicion(devolucion: fila, venta: venta, produccion: produccion, hoy: hoy) : null;
-  if (tipo == 'Reposición' && orden == null) {
+  if (tipo == 'Reposición' && lineasDeVenta(venta).isEmpty) {
     throw const ApiError(400, 'Esta venta no tiene sus productos guardados: no se puede hacer la reposición.');
   }
-  await Api.post('/devoluciones', {'datos_panel': fila});
+  final guardada = await Api.post('/devoluciones', {'datos_panel': fila});
+  // El servidor pone el código (y el total): la orden de reposición se liga al que quedó guardado
+  final filaGuardada = guardada is Map && guardada['datos_panel'] is List ? guardada['datos_panel'] as List : fila;
+  final orden = tipo == 'Reposición'
+      ? filaReposicion(devolucion: filaGuardada, venta: venta, produccion: produccion, hoy: hoy)
+      : null;
   if (orden != null) {
     try {
       await Api.post('/ordenes-produccion', {'datos_panel': orden});
     } on ApiError catch (e) {
-      throw ApiError(e.status, 'La devolución ${fila[0]} quedó registrada, pero no su orden de reposición: ${e.mensaje}');
+      throw ApiError(e.status, 'La devolución ${filaGuardada[0]} quedó registrada, pero no su orden de reposición: ${e.mensaje}');
     }
   }
-  return '${fila[0]}';
+  return '${filaGuardada[0]}';
 }
