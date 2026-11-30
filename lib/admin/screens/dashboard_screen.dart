@@ -71,6 +71,13 @@ class DashboardScreen extends StatelessWidget {
                         '(${formatoCantidad(insumo.stock)} de ${formatoCantidad(insumo.minimo)} ${insumo.unidad})',
                     onTap: () => onAbrirModulo?.call(ModuloAdmin.inventario),
                   ),
+                for (final o in ind.cola.where((o) => o.critico))
+                  _Alerta(
+                    icono: Icons.timer_outlined,
+                    color: AppColors.tomate,
+                    texto: '${o.codigo} en tiempo crítico: estaría lista en ~${o.minutos} min (turno ${o.turno})',
+                    onTap: () => onAbrirModulo?.call(ModuloAdmin.produccion),
+                  ),
                 for (final pedido in porAprobar)
                   _Alerta(
                     icono: Icons.pending_actions_rounded,
@@ -201,7 +208,7 @@ class DashboardScreen extends StatelessWidget {
           const SizedBox(height: 22),
 
           // ── Ventas ──
-          Aparicion(orden: 4, child: _Ventas(series: ind.series)),
+          Aparicion(orden: 4, child: _Ventas(series: ind.series, devoluciones: ind.devoluciones)),
           const SizedBox(height: 22),
 
           // ── Accesos rápidos ──
@@ -271,6 +278,35 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 22),
+
+          if (ind.menosVendidos.isNotEmpty) ...[
+            const TituloSeccion(titulo: 'Productos menos vendidos'),
+            AdminCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(children: [for (final v in ind.menosVendidos) _FilaVendido(vendido: v)]),
+            ),
+            const SizedBox(height: 22),
+          ],
+
+          // ── Cola de producción vs tiempo de entrega ──
+          if (ind.reales) ...[
+            TituloSeccion(
+              titulo: 'Cola de producción',
+              accion: ind.cola.isEmpty ? null : 'Ver todas',
+              onAccion: () => onAbrirModulo?.call(ModuloAdmin.produccion),
+            ),
+            AdminCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: ind.cola.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Text('No hay órdenes en cola.',
+                          style: AppTextStyles.body(size: 12, color: AppColors.muted)),
+                    )
+                  : Column(children: [for (final o in ind.cola.take(6)) _FilaCola(orden: o)]),
+            ),
+            const SizedBox(height: 22),
+          ],
 
           // ── Pedidos recientes ──
           Aparicion(
@@ -498,7 +534,8 @@ class _FilaPedido extends StatelessWidget {
 /// y las barras de abajo se recalculan con lo que se escoja.
 class _Ventas extends StatefulWidget {
   final Map<PeriodoVentas, SerieVentas> series;
-  const _Ventas({required this.series});
+  final Map<PeriodoVentas, int> devoluciones;
+  const _Ventas({required this.series, this.devoluciones = const {}});
 
   @override
   State<_Ventas> createState() => _VentasState();
@@ -556,6 +593,18 @@ class _VentasState extends State<_Ventas> {
                           size: 10.5, color: AppColors.textoSuave(context))),
                 ],
               ),
+              if (widget.devoluciones.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: Text('Devoluciones: ${formatoPesos(widget.devoluciones[_periodo] ?? 0)}',
+                        style: AppTextStyles.body(size: 12, color: AppColors.tomate)),
+                  ),
+                  Text(
+                      'Neto: ${formatoPesos(widget.series[_periodo]!.total - (widget.devoluciones[_periodo] ?? 0))}',
+                      style: AppTextStyles.heading(size: 12, color: AppColors.texto(context))),
+                ]),
+              ],
               const SizedBox(height: 14),
               VentasChart(
                 valores: widget.series[_periodo]!.valores,
@@ -604,6 +653,30 @@ class _Corte extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// Una orden en la cola: turno, código y en cuánto estaría lista.
+class _FilaCola extends StatelessWidget {
+  final EnCola orden;
+  const _FilaCola({required this.orden});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = orden.critico ? AppColors.tomate : AppColors.verde;
+    return ListTile(
+      dense: true,
+      leading: CircleAvatar(
+        radius: 14,
+        backgroundColor: color.withValues(alpha: 0.12),
+        child: Text('${orden.turno}', style: AppTextStyles.heading(size: 11, color: color)),
+      ),
+      title: Text(orden.codigo, style: AppTextStyles.heading(size: 12.5, color: AppColors.texto(context))),
+      subtitle: Text(orden.producto,
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.body(size: 11, color: AppColors.muted)),
+      trailing: Text('~${orden.minutos} min', style: AppTextStyles.heading(size: 12, color: color)),
     );
   }
 }
