@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../services/admin_acciones.dart';
 import '../../services/comprobante_pdf.dart';
+import '../../models/precio.dart';
+import '../../services/devolucion.dart';
 import '../../services/api.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_colors.dart';
@@ -453,11 +455,14 @@ Future<void> eliminarRegistroServidor(BuildContext context, ModuloAdmin modulo, 
 /// Si el usuario puede crear en ese módulo desde la app.
 bool puedeCrearServidor(BuildContext context, ModuloAdmin modulo) {
   final m = moduloBackend[modulo];
-  return crearPorModulo.containsKey(modulo) && m != null && AppScope.usuarioSinEscuchar(context).puede(m, 'CREAR');
+  return (crearPorModulo.containsKey(modulo) || modulo == ModuloAdmin.devoluciones) &&
+      m != null &&
+      AppScope.usuarioSinEscuchar(context).puede(m, 'CREAR');
 }
 
 /// Formulario corto para crear (categoría, proveedor, cliente o insumo).
 Future<void> crearRegistroServidor(BuildContext context, ModuloAdmin modulo) async {
+  if (modulo == ModuloAdmin.devoluciones) return registrarDevolucionServidor(context);
   final m = crearPorModulo[modulo]!;
   final controles = {
     for (final c in m.campos)
@@ -647,4 +652,178 @@ Future<void> avanzarOrdenServidor(BuildContext context, AdminRegistro r) async {
   if (seguro != true || !context.mounted) return;
   await _ejecutar(context, () => Api.post('/ordenes-produccion/${r.idBackend}/estado', {'estado': sig}),
       '$codigo quedó «$sig».');
+}
+
+
+// ───────────────────── Devoluciones: registrar (como en la web) ─────────────────────
+
+bool _anulada(List f, int i) => '${f.length > i ? f[i] : ''}'.toLowerCase().startsWith('anulad');
+
+/// Venta, tipo (Reembolso o Reposición) y por qué. Se devuelve todo lo vendido;
+/// la Reposición crea su orden de producción.
+Future<void> registrarDevolucionServidor(BuildContext context) async {
+  final admin = AppScope.admin(context);
+  List<List> filas(ModuloAdmin m) => [
+        for (final r in admin.registros(m))
+          if (r.datos['fila'] case final List f) f
+      ];
+  final ventas = filas(ModuloAdmin.ventas);
+  final devoluciones = filas(ModuloAdmin.devoluciones);
+  final produccion = filas(ModuloAdmin.produccion);
+  // Solo las ventas vigentes sin devolución activa
+  final elegibles = [
+    for (final v in ventas)
+      if (v.isNotEmpty && !_anulada(v, 8) && !devoluciones.any((d) => d.length > 1 && '${d[1]}' == '${v[0]}' && !_anulada(d, 9))) v
+  ];
+  final comentario = TextEditingController();
+  List? venta;
+  var tipo = tiposDevolucion.first;
+  String? error;
+  InputDecoration deco(BuildContext c, String label) => InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: AppColors.fondo(c),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+      );
+  final guardar = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setSheet) {
+        final bloqueo = venta == null ? '' : bloqueoDevolucion(venta!, devoluciones, produccion);
+        final suave = AppColors.textoSuave(sheet);
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.superficie(sheet),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Registrar devolución', style: AppTextStyles.heading(size: 17, color: AppColors.texto(sheet))),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Se devuelve todo lo vendido y el total pagado (con domicilio).',
+                      style: AppTextStyles.body(size: 12.5, color: suave)),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<List>(
+                  initialValue: venta,
+                  isExpanded: true,
+                  items: [
+                    for (final v in elegibles)
+                      DropdownMenuItem(
+                        value: v,
+                        child: Text(
+                          '${v[0]} · ${v.length > 2 && '${v[2]}'.isNotEmpty ? v[2] : 'Sin cliente'} · '
+                          '${formatoPesos((num.tryParse('${v.length > 7 ? v[7] : 0}') ?? 0).round())}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) => setSheet(() {
+                    venta = v;
+                    error = null;
+                  }),
+                  decoration: deco(sheet, 'Venta asociada *'),
+                ),
+                if (elegibles.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('No hay ventas vigentes sin devolución.', style: AppTextStyles.body(size: 12, color: suave)),
+                  ),
+                if (bloqueo.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(bloqueo, style: AppTextStyles.body(size: 12.5, color: AppColors.tomate)),
+                  ),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: [for (final t in tiposDevolucion) ButtonSegment(value: t, label: Text(t))],
+                  selected: {tipo},
+                  onSelectionChanged: (s) => setSheet(() => tipo = s.first),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    tipo == 'Reposición'
+                        ? 'Se crea una orden de producción para volver a hacer lo devuelto.'
+                        : 'Se le devuelve el dinero al cliente.',
+                    style: AppTextStyles.body(size: 12, color: suave),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: comentario,
+                  minLines: 2,
+                  maxLines: 4,
+                  style: AppTextStyles.body(size: 14, color: AppColors.texto(sheet)),
+                  decoration: deco(sheet, 'Comentario (por qué se devuelve) *'),
+                ),
+                const SizedBox(height: 12),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(error!, style: AppTextStyles.body(size: 12.5, color: AppColors.tomate)),
+                  ),
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(sheet).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: const Text('Cancelar'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () {
+                        final falta = venta == null
+                            ? 'Falta: venta asociada.'
+                            : bloqueo.isNotEmpty
+                                ? bloqueo
+                                : comentario.text.trim().isEmpty
+                                    ? 'Falta: por qué se devuelve.'
+                                    : null;
+                        if (falta != null) {
+                          setSheet(() => error = falta);
+                          return;
+                        }
+                        Navigator.of(sheet).pop(true);
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.mostaza,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: const Text('Registrar'),
+                    ),
+                  ),
+                ]),
+              ]),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+  final elegida = venta;
+  if (guardar != true || elegida == null || !context.mounted) return;
+  await _ejecutar(
+    context,
+    () => registrarDevolucion(
+      venta: elegida,
+      devoluciones: devoluciones,
+      produccion: produccion,
+      tipo: tipo,
+      comentario: comentario.text,
+    ),
+    tipo == 'Reposición' ? 'Devolución registrada; su orden de reposición quedó en producción.' : 'Devolución registrada.',
+  );
 }
