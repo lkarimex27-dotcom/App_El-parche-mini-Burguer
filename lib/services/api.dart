@@ -69,7 +69,7 @@ class Api {
     final nueva = normalizarUrl(texto ?? '');
     final http.Response r;
     try {
-      r = await cliente.get(Uri.parse('$nueva/health')).timeout(const Duration(seconds: 8));
+      r = await cliente.get(Uri.parse('$nueva/health')).timeout(const Duration(seconds: 60));
     } catch (_) {
       throw ApiError(0, 'No se pudo conectar con $nueva. Revisa la dirección y que el servidor esté encendido.');
     }
@@ -122,8 +122,9 @@ class Api {
 
     final http.Response respuesta;
     try {
+      // 60 s: el plan gratis de Render tarda ~1 min en despertar tras estar inactivo
       respuesta = await http.Response.fromStream(
-          await cliente.send(request).timeout(const Duration(seconds: 25)));
+          await cliente.send(request).timeout(const Duration(seconds: 60)));
     } on TimeoutException {
       throw const ApiError(0, 'El servidor tardó demasiado. Intenta de nuevo.');
     } catch (_) {
