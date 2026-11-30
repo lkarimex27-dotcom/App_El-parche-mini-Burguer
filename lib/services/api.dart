@@ -32,6 +32,7 @@ class Api {
   Api._();
 
   static const _claveToken = 'token_sesion';
+  static const _claveUrl = 'url_servidor';
 
   /// Las pruebas lo cambian por un MockClient (package:http/testing.dart).
   static http.Client cliente = http.Client();
@@ -39,10 +40,47 @@ class Api {
 
   static bool get tieneSesion => _token != null;
 
-  /// Lee el token guardado al abrir la app (la sesión sobrevive al cierre).
+  static String _url = kApiUrl;
+
+  /// La dirección del backend en uso: la que se eligió en la app (Servidor,
+  /// en el inicio de sesión) o, si no, la de la compilación.
+  static String get url => _url;
+
+  /// Lee el token y el servidor guardados al abrir la app (sobreviven al cierre).
   static Future<void> cargarToken() async {
     final prefs = await SharedPreferences.getInstance();
     _token = prefs.getString(_claveToken);
+    _url = prefs.getString(_claveUrl) ?? kApiUrl;
+  }
+
+  /// «192.168.0.5:3000», «https://algo.trycloudflare.com» o la URL completa
+  /// con /api: todo queda como `http(s)://host[:puerto]/api`.
+  static String normalizarUrl(String texto) {
+    var u = texto.trim().replaceAll(RegExp(r'/+$'), '');
+    if (u.isEmpty) return kApiUrl;
+    if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(u)) u = 'http://$u';
+    if (!u.endsWith('/api')) u = '$u/api';
+    return u;
+  }
+
+  /// Prueba el servidor (GET /health) y, si responde, lo deja guardado.
+  /// null o vacío vuelve al de la compilación.
+  static Future<void> cambiarServidor(String? texto) async {
+    final nueva = normalizarUrl(texto ?? '');
+    final http.Response r;
+    try {
+      r = await cliente.get(Uri.parse('$nueva/health')).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      throw ApiError(0, 'No se pudo conectar con $nueva. Revisa la dirección y que el servidor esté encendido.');
+    }
+    if (r.statusCode != 200) throw ApiError(r.statusCode, 'En $nueva no responde el backend del Parche.');
+    _url = nueva;
+    final prefs = await SharedPreferences.getInstance();
+    if (nueva == kApiUrl) {
+      await prefs.remove(_claveUrl);
+    } else {
+      await prefs.setString(_claveUrl, nueva);
+    }
   }
 
   static Future<void> guardarToken(String? token) async {
@@ -74,7 +112,7 @@ class Api {
 
   static Future<dynamic> _enviar(String metodo, String ruta,
       [Object? cuerpo]) async {
-    final uri = Uri.parse('$kApiUrl$ruta');
+    final uri = Uri.parse('$_url$ruta');
     final headers = {
       'Content-Type': 'application/json',
       if (_token != null) 'Authorization': 'Bearer $_token',
@@ -135,7 +173,7 @@ class Api {
     if (url == null || url.isEmpty) return '';
     if (url.startsWith('http')) return url;
     // Las fotos guardadas en la base se sirven en /api/imagenes/:id (como en la web)
-    if (url.startsWith('/imagenes/')) return '$kApiUrl$url';
-    return kApiUrl.replaceFirst(RegExp(r'/api$'), '') + url;
+    if (url.startsWith('/imagenes/')) return '$_url$url';
+    return _url.replaceFirst(RegExp(r'/api$'), '') + url;
   }
 }

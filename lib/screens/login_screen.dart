@@ -176,6 +176,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           PrimaryButton(
                               label: _entrando ? 'Entrando…' : 'Iniciar sesión',
                               onPressed: _entrando ? null : _entrar),
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: () async {
+                                await elegirServidor(context);
+                                if (mounted) setState(() {});
+                              },
+                              icon: const Icon(Icons.dns_outlined, size: 16),
+                              label: Text('Servidor: ${Api.url.replaceFirst(RegExp(r'^https?://'), '').replaceFirst(RegExp(r'/api$'), '')}',
+                                  style: AppTextStyles.body(size: 11, color: AppColors.muted)),
+                            ),
+                          ),
                           const SizedBox(height: 14),
                           Row(
                             children: [
@@ -241,4 +252,63 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
+
+
+/// Cambiar la dirección del backend sin reinstalar (otra red, un túnel o el
+/// servidor en internet). Se prueba antes de guardarla.
+Future<void> elegirServidor(BuildContext context) async {
+  final campo = TextEditingController(text: Api.url);
+  String? error;
+  var probando = false;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogo) => StatefulBuilder(
+      builder: (dialogo, set) => AlertDialog(
+        title: const Text('Servidor'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Dirección del backend. Ej.: 192.168.0.5:3000 o https://…trycloudflare.com'),
+          const SizedBox(height: 10),
+          TextField(
+            controller: campo,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            decoration: InputDecoration(errorText: error, errorMaxLines: 3),
+          ),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: probando
+                ? null
+                : () async {
+                    set(() => probando = true);
+                    await Api.cambiarServidor(null).catchError((_) {});
+                    if (dialogo.mounted) Navigator.of(dialogo).pop();
+                  },
+            child: const Text('Predeterminado'),
+          ),
+          FilledButton(
+            onPressed: probando
+                ? null
+                : () async {
+                    set(() {
+                      probando = true;
+                      error = null;
+                    });
+                    try {
+                      await Api.cambiarServidor(campo.text);
+                      if (dialogo.mounted) Navigator.of(dialogo).pop();
+                    } on ApiError catch (e) {
+                      set(() {
+                        probando = false;
+                        error = e.mensaje;
+                      });
+                    }
+                  },
+            child: Text(probando ? 'Probando…' : 'Probar y guardar'),
+          ),
+        ],
+      ),
+    ),
+  );
 }
