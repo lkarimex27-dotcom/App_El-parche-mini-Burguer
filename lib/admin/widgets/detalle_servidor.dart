@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/precio.dart';
 import '../../services/admin_acciones.dart';
+import '../../services/api.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../widgets/app_image.dart';
@@ -16,7 +17,11 @@ class DetalleServidorVista extends StatelessWidget {
   final String estado;
   final DetalleRegistro detalle;
   final Widget? acciones;
+
+  /// GET de las versiones anteriores de la ficha (null: no se muestran).
+  final String? rutaVersiones;
   const DetalleServidorVista({
+    this.rutaVersiones,
     super.key,
     required this.modulo,
     required this.titulo,
@@ -25,7 +30,13 @@ class DetalleServidorVista extends StatelessWidget {
     this.acciones,
   });
 
-  static const _ordenGrupos = ['Información', 'Inventario', 'Valores', 'Contacto', 'Novedades'];
+  static const _ordenGrupos = [
+    'Información',
+    'Inventario',
+    'Valores',
+    'Contacto',
+    'Novedades'
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -36,9 +47,15 @@ class DetalleServidorVista extends StatelessWidget {
     }
     final ficha = d.ficha;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _Encabezado(modulo: modulo, titulo: titulo, estado: estado, imagen: d.imagen),
-      if (d.stock != null) ...[const SizedBox(height: 16), _Stock(stock: d.stock!)],
-      if (d.precio != null && ficha != null && ficha.ingredientes.isNotEmpty) ...[
+      _Encabezado(
+          modulo: modulo, titulo: titulo, estado: estado, imagen: d.imagen),
+      if (d.stock != null) ...[
+        const SizedBox(height: 16),
+        _Stock(stock: d.stock!)
+      ],
+      if (d.precio != null &&
+          ficha != null &&
+          ficha.ingredientes.isNotEmpty) ...[
         const SizedBox(height: 16),
         _Margen(precio: d.precio!, costo: ficha.costoTotal),
       ],
@@ -49,7 +66,9 @@ class DetalleServidorVista extends StatelessWidget {
         ],
       if (d.lineas.isNotEmpty) ...[
         const SizedBox(height: 16),
-        _Seccion(titulo: d.tituloLineas, child: _Lineas(lineas: d.lineas, total: d.totalLineas)),
+        _Seccion(
+            titulo: d.tituloLineas,
+            child: _Lineas(lineas: d.lineas, total: d.totalLineas)),
       ],
       if (d.historial.isNotEmpty) ...[
         const SizedBox(height: 16),
@@ -58,6 +77,10 @@ class DetalleServidorVista extends StatelessWidget {
       if (ficha != null) ...[
         const SizedBox(height: 16),
         _FichaTecnica(ficha: ficha),
+        if (rutaVersiones != null) ...[
+          const SizedBox(height: 16),
+          VersionesFicha(ruta: rutaVersiones!)
+        ],
       ],
       if (acciones != null) ...[const SizedBox(height: 18), acciones!],
     ]);
@@ -69,7 +92,11 @@ class _Encabezado extends StatelessWidget {
   final String titulo;
   final String estado;
   final String imagen;
-  const _Encabezado({required this.modulo, required this.titulo, required this.estado, required this.imagen});
+  const _Encabezado(
+      {required this.modulo,
+      required this.titulo,
+      required this.estado,
+      required this.imagen});
 
   @override
   Widget build(BuildContext context) {
@@ -95,9 +122,13 @@ class _Encabezado extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(modulo.label.toUpperCase(),
               style: AppTextStyles.body(
-                  size: 10.5, weight: FontWeight.w700, color: AppColors.mostaza)),
+                  size: 10.5,
+                  weight: FontWeight.w700,
+                  color: AppColors.mostaza)),
           const SizedBox(height: 2),
-          Text(titulo, style: AppTextStyles.heading(size: 18, color: AppColors.texto(context))),
+          Text(titulo,
+              style: AppTextStyles.heading(
+                  size: 18, color: AppColors.texto(context))),
           const SizedBox(height: 6),
           EstadoChip(texto: estado),
         ]),
@@ -110,7 +141,10 @@ class _Encabezado extends StatelessWidget {
 /// si está bajo o a medias; verde en lo demás.
 Color colorDeEstado(String estado) {
   final t = estado.toLowerCase();
-  return t.startsWith('anulad') || t.startsWith('inactiv') || t.contains('agotad') || t.contains('rechaz')
+  return t.startsWith('anulad') ||
+          t.startsWith('inactiv') ||
+          t.contains('agotad') ||
+          t.contains('rechaz')
       ? AppColors.tomate
       : t.contains('bajo') || t.contains('parte') || t.contains('pendiente')
           ? AppColors.mostaza
@@ -126,9 +160,14 @@ class EstadoChip extends StatelessWidget {
     final color = colorDeEstado(texto);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(100)),
+      decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(100)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 6, height: 6, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
         Text(texto, style: AppTextStyles.heading(size: 11, color: color)),
       ]),
@@ -157,12 +196,15 @@ class _Seccion extends StatelessWidget {
           Container(
             width: 4,
             height: 15,
-            decoration: BoxDecoration(color: AppColors.mostaza, borderRadius: BorderRadius.circular(100)),
+            decoration: BoxDecoration(
+                color: AppColors.mostaza,
+                borderRadius: BorderRadius.circular(100)),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(titulo.toUpperCase(),
-                style: AppTextStyles.heading(size: 11.5, color: AppColors.texto(context))),
+                style: AppTextStyles.heading(
+                    size: 11.5, color: AppColors.texto(context))),
           ),
           if (extra != null) extra!,
         ]),
@@ -188,24 +230,32 @@ class _Campos extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            border: i == 0 ? null : Border(top: BorderSide(color: AppColors.linea(context))),
+            border: i == 0
+                ? null
+                : Border(top: BorderSide(color: AppColors.linea(context))),
           ),
           child: campos[i].valor.length > 26 || campos[i].valor.contains('\n')
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(campos[i].etiqueta, style: AppTextStyles.body(size: 12, color: suave)),
+                  Text(campos[i].etiqueta,
+                      style: AppTextStyles.body(size: 12, color: suave)),
                   const SizedBox(height: 3),
                   SelectableText(campos[i].valor,
-                      style: AppTextStyles.body(size: 13.5, weight: FontWeight.w600, color: texto)),
+                      style: AppTextStyles.body(
+                          size: 13.5, weight: FontWeight.w600, color: texto)),
                 ])
               : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(campos[i].etiqueta, style: AppTextStyles.body(size: 12.5, color: suave)),
+                  Text(campos[i].etiqueta,
+                      style: AppTextStyles.body(size: 12.5, color: suave)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerRight,
                       child: SelectableText(campos[i].valor,
                           textAlign: TextAlign.right,
-                          style: AppTextStyles.body(size: 13.5, weight: FontWeight.w600, color: texto)),
+                          style: AppTextStyles.body(
+                              size: 13.5,
+                              weight: FontWeight.w600,
+                              color: texto)),
                     ),
                   ),
                 ]),
@@ -222,7 +272,9 @@ class _Stock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (actual, minimo, maximo, medida) = stock;
-    final tope = (maximo ?? 0) > 0 ? maximo! : (minimo > 0 ? minimo * 3 : (actual > 0 ? actual : 1));
+    final tope = (maximo ?? 0) > 0
+        ? maximo!
+        : (minimo > 0 ? minimo * 3 : (actual > 0 ? actual : 1));
     final color = actual <= 0
         ? AppColors.tomate
         : actual <= minimo
@@ -243,10 +295,13 @@ class _Stock extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('EN STOCK', style: AppTextStyles.body(size: 10.5, weight: FontWeight.w700, color: color)),
+        Text('EN STOCK',
+            style: AppTextStyles.body(
+                size: 10.5, weight: FontWeight.w700, color: color)),
         const SizedBox(height: 2),
         Text('${formatoCantidad(actual)} $medida',
-            style: AppTextStyles.heading(size: 24, color: AppColors.texto(context))),
+            style: AppTextStyles.heading(
+                size: 24, color: AppColors.texto(context))),
         const SizedBox(height: 10),
         ClipRRect(
           borderRadius: BorderRadius.circular(100),
@@ -260,7 +315,8 @@ class _Stock extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           '$aviso · Mínimo ${formatoCantidad(minimo)}${maximo != null && maximo > 0 ? ' · Máximo ${formatoCantidad(maximo)}' : ''}',
-          style: AppTextStyles.body(size: 12, color: AppColors.textoSuave(context)),
+          style: AppTextStyles.body(
+              size: 12, color: AppColors.textoSuave(context)),
         ),
       ]),
     );
@@ -284,13 +340,17 @@ class _Margen extends StatelessWidget {
               color: color.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(etiqueta, style: AppTextStyles.body(size: 11, color: AppColors.textoSuave(context))),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(etiqueta,
+                  style: AppTextStyles.body(
+                      size: 11, color: AppColors.textoSuave(context))),
               const SizedBox(height: 3),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(valor, style: AppTextStyles.heading(size: 16, color: color)),
+                child: Text(valor,
+                    style: AppTextStyles.heading(size: 16, color: color)),
               ),
             ]),
           ),
@@ -300,7 +360,8 @@ class _Margen extends StatelessWidget {
       const SizedBox(width: 8),
       cifra('Costo', formatoPesos(costo.round()), AppColors.mostaza),
       const SizedBox(width: 8),
-      cifra('Ganancia · $porcentaje%', formatoPesos(ganancia), ganancia >= 0 ? AppColors.verde : AppColors.tomate),
+      cifra('Ganancia · $porcentaje%', formatoPesos(ganancia),
+          ganancia >= 0 ? AppColors.verde : AppColors.tomate),
     ]);
   }
 }
@@ -321,7 +382,9 @@ class _Lineas extends StatelessWidget {
         Container(
           padding: EdgeInsets.fromLTRB(lineas[i].adicion ? 22 : 0, 8, 0, 8),
           decoration: BoxDecoration(
-            border: i == 0 || lineas[i].adicion ? null : Border(top: BorderSide(color: AppColors.linea(context))),
+            border: i == 0 || lineas[i].adicion
+                ? null
+                : Border(top: BorderSide(color: AppColors.linea(context))),
           ),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
@@ -331,27 +394,39 @@ class _Lineas extends StatelessWidget {
                 color: AppColors.mostaza.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Text(lineas[i].adicion ? '+ ${lineas[i].cantidad}' : lineas[i].cantidad,
+              child: Text(
+                  lineas[i].adicion
+                      ? '+ ${lineas[i].cantidad}'
+                      : lineas[i].cantidad,
                   textAlign: TextAlign.center,
-                  style: AppTextStyles.heading(size: 11.5, color: AppColors.mostaza)),
+                  style: AppTextStyles.heading(
+                      size: 11.5, color: AppColors.mostaza)),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(lineas[i].nombre,
-                    style: AppTextStyles.body(
-                        size: 13.5, weight: lineas[i].adicion ? FontWeight.w500 : FontWeight.w600, color: texto)),
-                if (lineas[i].nota.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(lineas[i].nota, style: AppTextStyles.body(size: 12, color: suave)),
-                  ),
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(lineas[i].nombre,
+                        style: AppTextStyles.body(
+                            size: 13.5,
+                            weight: lineas[i].adicion
+                                ? FontWeight.w500
+                                : FontWeight.w600,
+                            color: texto)),
+                    if (lineas[i].nota.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(lineas[i].nota,
+                            style: AppTextStyles.body(size: 12, color: suave)),
+                      ),
+                  ]),
             ),
             if (lineas[i].valor != null) ...[
               const SizedBox(width: 8),
               Text(formatoPesos(lineas[i].valor!),
-                  style: AppTextStyles.body(size: 13, weight: FontWeight.w600, color: texto)),
+                  style: AppTextStyles.body(
+                      size: 13, weight: FontWeight.w600, color: texto)),
             ],
           ]),
         ),
@@ -364,8 +439,12 @@ class _Lineas extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(children: [
-            Expanded(child: Text('Total', style: AppTextStyles.body(size: 13, color: suave))),
-            Text(formatoPesos(total!), style: AppTextStyles.heading(size: 15, color: AppColors.mostaza)),
+            Expanded(
+                child: Text('Total',
+                    style: AppTextStyles.body(size: 13, color: suave))),
+            Text(formatoPesos(total!),
+                style:
+                    AppTextStyles.heading(size: 15, color: AppColors.mostaza)),
           ]),
         ),
     ]);
@@ -391,12 +470,16 @@ class _Historial extends StatelessWidget {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                    color: i == eventos.length - 1 ? colorDeEstado(eventos[i].$1) : AppColors.borde,
+                    color: i == eventos.length - 1
+                        ? colorDeEstado(eventos[i].$1)
+                        : AppColors.borde,
                     shape: BoxShape.circle,
                   ),
                 ),
                 if (i < eventos.length - 1)
-                  Expanded(child: Container(width: 2, color: AppColors.linea(context))),
+                  Expanded(
+                      child:
+                          Container(width: 2, color: AppColors.linea(context))),
               ]),
             ),
             const SizedBox(width: 10),
@@ -406,9 +489,14 @@ class _Historial extends StatelessWidget {
                 child: Row(children: [
                   Expanded(
                     child: Text(eventos[i].$1,
-                        style: AppTextStyles.body(size: 13, weight: FontWeight.w600, color: AppColors.texto(context))),
+                        style: AppTextStyles.body(
+                            size: 13,
+                            weight: FontWeight.w600,
+                            color: AppColors.texto(context))),
                   ),
-                  Text(eventos[i].$2, style: AppTextStyles.body(size: 12, color: AppColors.textoSuave(context))),
+                  Text(eventos[i].$2,
+                      style: AppTextStyles.body(
+                          size: 12, color: AppColors.textoSuave(context))),
                 ]),
               ),
             ),
@@ -437,13 +525,15 @@ class _FichaTecnica extends StatelessWidget {
           color: AppColors.mostaza.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(100),
         ),
-        child: Text('Versión ${ficha.version}', style: AppTextStyles.heading(size: 10.5, color: AppColors.mostaza)),
+        child: Text('Versión ${ficha.version}',
+            style: AppTextStyles.heading(size: 10.5, color: AppColors.mostaza)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (ficha.nombre.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text(ficha.nombre, style: AppTextStyles.body(size: 12.5, color: suave)),
+            child: Text(ficha.nombre,
+                style: AppTextStyles.body(size: 12.5, color: suave)),
           ),
         if (ficha.ingredientes.isNotEmpty)
           Container(
@@ -452,48 +542,73 @@ class _FichaTecnica extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               border: Border.all(color: linea),
             ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Container(
-                color: AppColors.superficie(context),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                child: Row(children: [
-                  Expanded(child: Text('Insumo', style: AppTextStyles.body(size: 11, color: suave))),
-                  Text('Cantidad', style: AppTextStyles.body(size: 11, color: suave)),
-                  SizedBox(
-                    width: 76,
-                    child: Text('Costo', textAlign: TextAlign.right, style: AppTextStyles.body(size: 11, color: suave)),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    color: AppColors.superficie(context),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text('Insumo',
+                              style:
+                                  AppTextStyles.body(size: 11, color: suave))),
+                      Text('Cantidad',
+                          style: AppTextStyles.body(size: 11, color: suave)),
+                      SizedBox(
+                        width: 76,
+                        child: Text('Costo',
+                            textAlign: TextAlign.right,
+                            style: AppTextStyles.body(size: 11, color: suave)),
+                      ),
+                    ]),
                   ),
-                ]),
-              ),
-              for (final i in ficha.ingredientes)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                  decoration: BoxDecoration(border: Border(top: BorderSide(color: linea))),
-                  child: Row(children: [
-                    Expanded(child: Text(i.insumo, style: AppTextStyles.body(size: 13, color: texto))),
-                    const SizedBox(width: 8),
-                    Text('${formatoCantidad(i.cantidad)} ${i.medida}',
-                        style: AppTextStyles.body(size: 12.5, color: suave)),
-                    SizedBox(
-                      width: 76,
-                      child: Text(i.costo == null ? '—' : formatoPesos(i.costo!.round()),
-                          textAlign: TextAlign.right,
-                          style: AppTextStyles.body(size: 13, weight: FontWeight.w600, color: texto)),
+                  for (final i in ficha.ingredientes)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 9),
+                      decoration: BoxDecoration(
+                          border: Border(top: BorderSide(color: linea))),
+                      child: Row(children: [
+                        Expanded(
+                            child: Text(i.insumo,
+                                style: AppTextStyles.body(
+                                    size: 13, color: texto))),
+                        const SizedBox(width: 8),
+                        Text('${formatoCantidad(i.cantidad)} ${i.medida}',
+                            style:
+                                AppTextStyles.body(size: 12.5, color: suave)),
+                        SizedBox(
+                          width: 76,
+                          child: Text(
+                              i.costo == null
+                                  ? '—'
+                                  : formatoPesos(i.costo!.round()),
+                              textAlign: TextAlign.right,
+                              style: AppTextStyles.body(
+                                  size: 13,
+                                  weight: FontWeight.w600,
+                                  color: texto)),
+                        ),
+                      ]),
                     ),
-                  ]),
-                ),
-              Container(
-                color: AppColors.mostaza.withValues(alpha: 0.07),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: Row(children: [
-                  Expanded(
-                    child: Text('Costo de los insumos por unidad', style: AppTextStyles.body(size: 12.5, color: suave)),
+                  Container(
+                    color: AppColors.mostaza.withValues(alpha: 0.07),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text('Costo de los insumos por unidad',
+                            style:
+                                AppTextStyles.body(size: 12.5, color: suave)),
+                      ),
+                      Text(formatoPesos(ficha.costoTotal.round()),
+                          style: AppTextStyles.heading(
+                              size: 14, color: AppColors.mostaza)),
+                    ]),
                   ),
-                  Text(formatoPesos(ficha.costoTotal.round()),
-                      style: AppTextStyles.heading(size: 14, color: AppColors.mostaza)),
                 ]),
-              ),
-            ]),
           ),
         if (ficha.faltanCostos)
           Padding(
@@ -504,15 +619,19 @@ class _FichaTecnica extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 14),
-        Text('Cómo se prepara', style: AppTextStyles.body(size: 11.5, weight: FontWeight.w600, color: suave)),
+        Text('Cómo se prepara',
+            style: AppTextStyles.body(
+                size: 11.5, weight: FontWeight.w600, color: suave)),
         const SizedBox(height: 8),
         if (ficha.pasos.isEmpty)
-          Text('No hay pasos de preparación registrados.', style: AppTextStyles.body(size: 12.5, color: suave))
+          Text('No hay pasos de preparación registrados.',
+              style: AppTextStyles.body(size: 12.5, color: suave))
         else
           for (var p = 0; p < ficha.pasos.length; p++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   width: 22,
                   height: 22,
@@ -521,18 +640,134 @@ class _FichaTecnica extends StatelessWidget {
                     color: AppColors.mostaza.withValues(alpha: 0.14),
                     shape: BoxShape.circle,
                   ),
-                  child: Text('${p + 1}', style: AppTextStyles.heading(size: 11, color: AppColors.mostaza)),
+                  child: Text('${p + 1}',
+                      style: AppTextStyles.heading(
+                          size: 11, color: AppColors.mostaza)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(ficha.pasos[p], style: AppTextStyles.body(size: 13.5, color: texto)),
+                    child: Text(ficha.pasos[p],
+                        style: AppTextStyles.body(size: 13.5, color: texto)),
                   ),
                 ),
               ]),
             ),
       ]),
     );
+  }
+}
+
+/// Las versiones anteriores de la ficha (la activa es la de arriba). Cada
+/// una se abre para ver sus insumos y su preparación.
+class VersionesFicha extends StatefulWidget {
+  final String ruta;
+  const VersionesFicha({super.key, required this.ruta});
+
+  @override
+  State<VersionesFicha> createState() => _VersionesFichaState();
+}
+
+class _VersionesFichaState extends State<VersionesFicha> {
+  late final Future<dynamic> _versiones = Api.get(widget.ruta);
+
+  @override
+  Widget build(BuildContext context) {
+    final suave = AppColors.textoSuave(context);
+    final texto = AppColors.texto(context);
+    return _Seccion(
+      titulo: 'Versiones anteriores',
+      child: FutureBuilder<dynamic>(
+        future: _versiones,
+        builder: (context, snap) {
+          if (snap.connectionState != ConnectionState.done) {
+            return const Padding(
+              padding: EdgeInsets.all(8),
+              child: Center(
+                  child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))),
+            );
+          }
+          if (snap.hasError) {
+            final e = snap.error;
+            return Text(e is ApiError ? e.mensaje : 'No se pudieron cargar',
+                style: AppTextStyles.body(size: 12, color: suave));
+          }
+          final lista = snap.data is List ? snap.data as List : const [];
+          if (lista.isEmpty) {
+            return Text(
+                'Esta es la primera versión: no tiene cambios anteriores.',
+                style: AppTextStyles.body(size: 12, color: suave));
+          }
+          return Material(
+            type: MaterialType.transparency,
+            child: Column(children: [
+              for (final v in lista.whereType<Map>())
+                Theme(
+                  data: Theme.of(context)
+                      .copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 10),
+                    expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                    title: Text('Versión ${_etiqueta(v)}',
+                        style: AppTextStyles.heading(size: 12.5, color: texto)),
+                    subtitle: Text(_fecha(v['fecha']),
+                        style: AppTextStyles.body(size: 11, color: suave)),
+                    children: [
+                      for (final i in _ingredientes(v))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                              '• ${i['insumo']}: ${_cantidad(i['cantidad'])} ${i['medida'] ?? ''}',
+                              style:
+                                  AppTextStyles.body(size: 12, color: texto)),
+                        ),
+                      if (_contenido(v)['preparacion']
+                              ?.toString()
+                              .trim()
+                              .isNotEmpty ??
+                          false) ...[
+                        const SizedBox(height: 6),
+                        Text(_contenido(v)['preparacion'].toString(),
+                            style: AppTextStyles.body(size: 12, color: suave)),
+                      ],
+                    ],
+                  ),
+                ),
+            ]),
+          );
+        },
+      ),
+    );
+  }
+
+  static Map _contenido(Map v) =>
+      v['contenido'] is Map ? v['contenido'] as Map : const {};
+  static List<Map> _ingredientes(Map v) =>
+      (_contenido(v)['ingredientes'] is List
+              ? _contenido(v)['ingredientes'] as List
+              : const [])
+          .whereType<Map>()
+          .toList();
+  static String _etiqueta(Map v) {
+    final propia = _contenido(v)['version']?.toString().trim() ?? '';
+    return propia.isNotEmpty ? propia : '${v['numero_version'] ?? ''}';
+  }
+
+  static String _cantidad(Object? c) {
+    final n = c is num ? c : num.tryParse('$c');
+    if (n == null) return '$c';
+    return n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+  }
+
+  static String _fecha(Object? f) {
+    final d = DateTime.tryParse('$f')?.toLocal();
+    if (d == null) return '';
+    String dos(int n) => n.toString().padLeft(2, '0');
+    return 'Hasta el ${dos(d.day)}/${dos(d.month)}/${d.year}';
   }
 }

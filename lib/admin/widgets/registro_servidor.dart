@@ -116,7 +116,15 @@ Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminR
   final detalle = detalleRegistro(modulo, r, insumos: AppScope.admin(context).registros(ModuloAdmin.inventario));
 
   List<Widget> contenido(BuildContext c, VoidCallback cerrar) => [
-        DetalleServidorVista(modulo: modulo, titulo: r.titulo, estado: r.estado, detalle: detalle),
+        DetalleServidorVista(
+          modulo: modulo,
+          titulo: r.titulo,
+          estado: r.estado,
+          detalle: detalle,
+          rutaVersiones: detalle.ficha != null && r.idBackend != null
+              ? '${modulo == ModuloAdmin.inventario ? '/insumos' : '/productos'}/${r.idBackend}/ficha/versiones'
+              : null,
+        ),
         if (detalle.campos.isEmpty && detalle.lineas.isEmpty && detalle.ficha == null)
           Padding(
             padding: const EdgeInsets.only(top: 14),
