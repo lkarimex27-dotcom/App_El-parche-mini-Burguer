@@ -22,6 +22,7 @@ class MasScreen extends StatelessWidget {
 
   static const List<_Grupo> _grupos = [
     _Grupo('Abastecimiento', [
+      ModuloAdmin.categoriasInsumos,
       ModuloAdmin.compras,
       ModuloAdmin.proveedores,
       ModuloAdmin.perdidas,

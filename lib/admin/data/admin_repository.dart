@@ -153,6 +153,7 @@ class AdminRepository extends ChangeNotifier {
       case ModuloAdmin.productos:
         return ['Activo', 'Agotado temporalmente', 'Inactivo'];
       case ModuloAdmin.categorias:
+      case ModuloAdmin.categoriasInsumos:
         return ['Activa', 'Oculta', 'Inactiva'];
       case ModuloAdmin.fichasTecnicas:
         return ['Borrador', 'En revisión', 'Vigente', 'Archivada'];

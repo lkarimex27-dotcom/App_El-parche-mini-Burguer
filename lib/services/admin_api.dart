@@ -35,6 +35,15 @@ Future<Map<ModuloAdmin, List<AdminRegistro>>> cargarModulosDelBackend() async {
               for (final p in l)
                 if (_ingredientes(p).isNotEmpty) _ficha(p)
             ]),
+    // Categorías de insumos: solo se consultan en la móvil
+    cargar(ModuloAdmin.categoriasInsumos, '/categorias-insumos', (l) => [
+          for (final c in l)
+            AdminRegistro(
+                id: 'catins-${c['id_categoria']}', idBackend: c['id_categoria'] as int?, datos: c,
+                titulo: _t(c['nombre_categoria']),
+                detalle: _t(c['descripcion'], 'Categoría de insumos'),
+                estado: _estado(c['estado'], femenino: true)),
+        ]),
     cargar(
         ModuloAdmin.categorias,
         '/categorias-productos',

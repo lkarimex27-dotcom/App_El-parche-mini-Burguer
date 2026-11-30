@@ -30,6 +30,9 @@ void main() {
         '/productos-no-conformes' when request.method == 'GET' => [
             {'id': 3, 'datos_panel': ['PNC-0003', 'Hamburguesa Sencilla', '', 2, 'Pan quemado', '2026-11-29', '', 'und', 'Pendiente']},
           ],
+        '/categorias-insumos' when request.method == 'GET' => [
+            {'id_categoria': 4, 'nombre_categoria': 'Panadería', 'descripcion': 'Panes y bases', 'estado': 'ACTIVO'},
+          ],
         '/insumos' when request.method == 'GET' => [
             {'id_insumo_producto': 7, 'nombre': 'Pan', 'medida': 'und', 'stock': 40, 'minimo': 6, 'estado': 'ACTIVO'},
           ],
@@ -116,5 +119,12 @@ void main() {
     expect(find.text('Nuevo'), findsNothing);
     expect(find.text('Editar'), findsNothing);
     expect(find.text('Eliminar'), findsNothing);
+  });
+
+  testWidgets('las categorías de insumos solo se consultan', (tester) async {
+    await abrir(tester, ModuloAdmin.categoriasInsumos);
+    expect(find.text('Panadería'), findsOneWidget);
+    expect(find.text('Nuevo'), findsNothing);
+    expect(find.text('Editar'), findsNothing);
   });
 }
