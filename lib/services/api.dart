@@ -5,12 +5,11 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Dirección del backend.
-/// - Celular por USB: `adb reverse tcp:3000 tcp:3000` y basta con localhost.
-/// - Misma red WiFi: `flutter run --dart-define=API_URL=http://<IP del PC>:3000/api`.
-/// - Producción: la URL pública del backend con el mismo --dart-define.
+/// Dirección del backend: por defecto el publicado en Render (sirve en cualquier red).
+/// - Backend local: `flutter run --dart-define=API_URL=http://<IP del PC>:3000/api`
+///   (o «Servidor» en el inicio de sesión, sin reinstalar).
 const String kApiUrl =
-    String.fromEnvironment('API_URL', defaultValue: 'http://localhost:3000/api');
+    String.fromEnvironment('API_URL', defaultValue: 'https://parche-backend.onrender.com/api');
 
 /// Error con el mensaje que manda el backend (ya en español) y su código.
 class ApiError implements Exception {
