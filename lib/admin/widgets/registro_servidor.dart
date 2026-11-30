@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/admin_acciones.dart';
+import '../../services/comprobante_pdf.dart';
 import '../../services/api.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_colors.dart';
@@ -136,6 +137,27 @@ Future<void> verDetalleServidor(BuildContext context, ModuloAdmin modulo, AdminR
           if (!p.editar && !p.anular && !p.reactivar && !p.eliminar) return const SizedBox.shrink();
           return AccionesSinVer(modulo: modulo, registro: r, alTerminar: cerrar, contexto: context);
         }),
+        if (modulo == ModuloAdmin.ventas && r.estado != 'Anulada')
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                try {
+                  await compartirComprobante(r);
+                } catch (_) {
+                  if (c.mounted) {
+                    ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content: Text('No se pudo generar el comprobante')));
+                  }
+                }
+              },
+              icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
+              label: const Text('Comprobante de pago (PDF)'),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+            ),
+          ),
         if (modulo == ModuloAdmin.produccion && siguienteDeOrden(r) != null && puedeMoverOrden(context, r))
           Padding(
             padding: const EdgeInsets.only(top: 10),
