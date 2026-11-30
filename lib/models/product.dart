@@ -928,6 +928,14 @@ void reemplazarMenu(List<Product> productos, List<Categoria> categorias) {
   versionMenu.value++;
 }
 
+/// Sin el catálogo del servidor no se sabe qué tiene insumos: el menú queda
+/// vacío en lugar de mostrar el de respaldo con productos que quizá no hay.
+void vaciarMenu() {
+  if (_menu.isEmpty) return;
+  _menu = const [];
+  versionMenu.value++;
+}
+
 /// Lo que se ve en el menú: todo menos las bebidas.
 List<Product> get productosDelMenu =>
     demoProducts.where((p) => p.category != kCategoriaBebidas).toList();

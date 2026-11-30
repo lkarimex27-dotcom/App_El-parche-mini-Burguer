@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'screens/splash_screen.dart';
+import 'services/menu_api.dart';
 import 'state/app_scope.dart';
 import 'state/orders_model.dart';
 import 'state/tema_model.dart';
@@ -13,6 +14,7 @@ void main() {
   // de precargar sus imágenes: así no hay parpadeo blanco al arrancar.
   final binding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: binding);
+  MenuAlDia.iniciar();
   runApp(const ParcheMiniBurgerApp());
 }
 

@@ -1,18 +1,25 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/extras.dart';
 import '../models/product.dart';
 import 'api.dart';
 
+/// Ya llegó el catálogo del servidor al menos una vez.
+bool _menuDelServidor = false;
+
 /// Carga el menú del backend (GET /catalogo): el mismo que ve la web, con
-/// sus precios. El backend ya quita lo inactivo y lo que no tiene insumos,
-/// así que un producto agotado deja de aparecer solo.
-/// Si no hay conexión, la app sigue con el menú de respaldo.
+/// sus precios. El backend quita lo inactivo y los productos con algún
+/// insumo que no alcanza, así que un producto sin stock deja de aparecer.
+/// Si el servidor no responde se queda el último menú que llegó; si nunca
+/// llegó, el menú queda vacío (el de respaldo no sabe qué tiene stock).
 Future<bool> cargarMenuDelBackend() async {
   final List<Map<String, dynamic>> datos;
   try {
     datos = await Api.lista('/catalogo');
   } on ApiError {
+    if (!_menuDelServidor) vaciarMenu();
     return false;
   }
 
@@ -33,7 +40,12 @@ Future<bool> cargarMenuDelBackend() async {
         productos.add(_producto(item, nombre, categoria, precio));
     }
   }
-  if (productos.isEmpty) return false;
+  _menuDelServidor = true;
+  if (productos.isEmpty) {
+    // Todo agotado: no se muestra nada
+    vaciarMenu();
+    return true;
+  }
 
   // Lo que queda de adiciones y bebidas (las dos se compran y llevan stock)
   try {
@@ -148,4 +160,28 @@ List<Categoria> _categoriasDe(List<Product> productos) {
 
   nombres.sort((a, b) => rango(a).compareTo(rango(b)));
   return [for (final n in nombres) Categoria(n, _iconoDe(n))];
+}
+
+
+/// Vuelve a pedir el menú al volver a la app y cada 2 minutos mientras está
+/// abierta: si un insumo se acaba, el producto desaparece sin reabrir la app.
+/// shortcut: sondeo cada 2 min; si se necesita al instante, avisar por SSE como el panel.
+class MenuAlDia with WidgetsBindingObserver {
+  MenuAlDia._();
+  static final _instancia = MenuAlDia._();
+  static Timer? _timer;
+
+  static void iniciar() {
+    WidgetsBinding.instance.addObserver(_instancia);
+    _timer ??= Timer.periodic(const Duration(minutes: 2), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(cargarMenuDelBackend());
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(cargarMenuDelBackend());
+  }
 }
