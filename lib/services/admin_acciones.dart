@@ -81,7 +81,9 @@ const Map<ModuloAdmin, AccionesModulo> accionesPorModulo = {
       CampoEditable('direccion', 'Dirección'),
       CampoEditable('contacto', 'Persona de contacto'),
     ],
-    anular: ModoAnular.desactivar,
+    // Activo/inactivo con su estado; eliminar solo si no tiene compras (lo revisa el backend)
+    anular: ModoAnular.estado,
+    eliminar: true,
   ),
   ModuloAdmin.compras: AccionesModulo(ruta: '/compras', anular: ModoAnular.compraConMotivo),
   ModuloAdmin.ventas: AccionesModulo(
@@ -134,6 +136,11 @@ Future<void> crearRegistro(CrearModulo m, Map<String, Object?> valores) async {
   }
   await Api.post(m.ruta, cuerpo);
 }
+
+/// Cómo se llama la acción: lo que tiene estado se desactiva y se activa; lo
+/// demás (compras, ventas, devoluciones) se anula.
+String verboAnular(AccionesModulo? a) =>
+    a?.anular == ModoAnular.estado || a?.anular == ModoAnular.desactivar ? 'Desactivar' : 'Anular';
 
 bool _activo(AdminRegistro r, AccionesModulo a) {
   if (a.posEstado != null) return !r.estado.toLowerCase().startsWith('anulad');

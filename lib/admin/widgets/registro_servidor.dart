@@ -72,9 +72,10 @@ class AccionesRegistroBar extends StatelessWidget {
       if (p.editar)
         boton(Icons.edit_outlined, 'Editar', AppColors.mostaza, () => editarRegistroServidor(context, modulo, registro)),
       if (p.anular)
-        boton(Icons.block_rounded, 'Anular', AppColors.tomate, () => anularRegistroServidor(context, modulo, registro)),
+        boton(Icons.block_rounded, verboAnular(accionesPorModulo[modulo]), AppColors.tomate,
+            () => anularRegistroServidor(context, modulo, registro)),
       if (p.reactivar)
-        boton(Icons.restart_alt_rounded, 'Reactivar', AppColors.verde,
+        boton(Icons.restart_alt_rounded, 'Activar', AppColors.verde,
             () => reactivarRegistroServidor(context, modulo, registro)),
       if (p.eliminar)
         boton(Icons.delete_outline_rounded, 'Eliminar', AppColors.tomate,
@@ -240,8 +241,8 @@ class AccionesSinVer extends StatelessWidget {
     return Row(children: [
       if (p.editar) boton('Editar', Icons.edit_outlined, AppColors.mostaza, editarRegistroServidor),
       if (p.editar && (p.anular || p.reactivar || p.eliminar)) const SizedBox(width: 8),
-      if (p.anular) boton('Anular', Icons.block_rounded, AppColors.tomate, anularRegistroServidor),
-      if (p.reactivar) boton('Reactivar', Icons.restart_alt_rounded, AppColors.verde, reactivarRegistroServidor),
+      if (p.anular) boton(verboAnular(accionesPorModulo[modulo]), Icons.block_rounded, AppColors.tomate, anularRegistroServidor),
+      if (p.reactivar) boton('Activar', Icons.restart_alt_rounded, AppColors.verde, reactivarRegistroServidor),
       if ((p.anular || p.reactivar) && p.eliminar) const SizedBox(width: 8),
       if (p.eliminar) boton('Eliminar', Icons.delete_outline_rounded, AppColors.tomate, eliminarRegistroServidor),
     ]);
@@ -340,6 +341,7 @@ Future<void> editarRegistroServidor(BuildContext context, ModuloAdmin modulo, Ad
 Future<void> anularRegistroServidor(BuildContext context, ModuloAdmin modulo, AdminRegistro r) async {
   final a = accionesPorModulo[modulo]!;
   final conMotivo = a.anular == ModoAnular.compraConMotivo || a.anular == ModoAnular.filaConMotivo;
+  final verbo = verboAnular(a);
   final motivo = TextEditingController();
   final seguro = await showDialog<bool>(
     context: context,
@@ -347,14 +349,14 @@ Future<void> anularRegistroServidor(BuildContext context, ModuloAdmin modulo, Ad
       builder: (d, set) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         icon: const Icon(Icons.block_rounded, color: AppColors.tomate, size: 30),
-        title: Text('¿Anular ${r.titulo}?', textAlign: TextAlign.center, style: AppTextStyles.heading(size: 16)),
+        title: Text('¿$verbo ${r.titulo}?', textAlign: TextAlign.center, style: AppTextStyles.heading(size: 16)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
             conMotivo
                 ? 'Queda anulado y no se puede reactivar.'
                 : modulo == ModuloAdmin.proveedores
                     ? 'El proveedor queda inactivo; sus compras se conservan.'
-                    : 'Queda inactivo. Lo puedes reactivar cuando quieras.',
+                    : 'Queda inactivo. Lo puedes activar cuando quieras.',
             textAlign: TextAlign.center,
             style: AppTextStyles.body(size: 13),
           ),
@@ -377,7 +379,7 @@ Future<void> anularRegistroServidor(BuildContext context, ModuloAdmin modulo, Ad
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.tomate),
             onPressed: conMotivo && motivo.text.trim().length < 5 ? null : () => Navigator.of(d).pop(true),
-            child: const Text('Anular'),
+            child: Text(verbo),
           ),
         ],
       ),
@@ -386,7 +388,7 @@ Future<void> anularRegistroServidor(BuildContext context, ModuloAdmin modulo, Ad
   final texto = motivo.text;
   // Sin dispose(): el diálogo sigue dibujando los campos mientras se cierra (daba error al guardar)
   if (seguro != true || !context.mounted) return;
-  await _ejecutar(context, () => cambiarEstado(a, r, activar: false, motivo: texto), '${r.titulo} quedó anulado.');
+  await _ejecutar(context, () => cambiarEstado(a, r, activar: false, motivo: texto), conMotivo ? '${r.titulo} quedó anulado.' : '${r.titulo} quedó inactivo.');
 }
 
 Future<void> reactivarRegistroServidor(BuildContext context, ModuloAdmin modulo, AdminRegistro r) =>

@@ -42,12 +42,14 @@ void main() {
     expect(jsonDecode(peticiones.single.body), {'telefono': '601 000 0000'});
   });
 
-  test('anular un proveedor lo desactiva (sus compras se conservan) y se puede reactivar', () async {
+  test('un proveedor se desactiva y activa con su estado; eliminar es aparte (solo sin compras)', () async {
     final a = accionesPorModulo[ModuloAdmin.proveedores]!;
     expect(sePuedeAnular(proveedor, a), isTrue);
-    expect(a.eliminar, isFalse);
+    expect(verboAnular(a), 'Desactivar');
+    expect(a.eliminar, isTrue);
     await cambiarEstado(a, proveedor, activar: false);
-    expect(peticiones.single.method, 'DELETE');
+    expect(peticiones.single.method, 'PATCH');
+    expect(jsonDecode(peticiones.single.body), {'estado': 'INACTIVO'});
 
     final inactivo = AdminRegistro(
         id: 'x', titulo: 'PepsiCo', detalle: '', estado: 'Inactivo', idBackend: 18, datos: {'estado': 'INACTIVO'});
