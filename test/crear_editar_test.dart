@@ -13,7 +13,8 @@ import 'package:parche_mini_burger/services/api.dart';
 import 'package:parche_mini_burger/state/app_scope.dart';
 import 'package:parche_mini_burger/state/user_model.dart';
 
-/// Crear en los módulos pequeños y editar desde el detalle (el ojo).
+/// Alcance de la móvil: los proveedores se crean y editan; insumos, categorías y
+/// clientes solo se consultan.
 void main() {
   late List<http.Request> enviadas;
 
@@ -23,15 +24,13 @@ void main() {
       final ruta = request.url.path.replaceFirst('/api', '');
       if (request.method != 'GET') enviadas.add(request);
       Object? data = switch (ruta) {
+        '/proveedores' when request.method == 'GET' => [
+            {'id_proveedor': 1, 'nombre': 'Carnes del Valle', 'telefono': '3001112233', 'estado': 'ACTIVO'},
+          ],
         '/insumos' when request.method == 'GET' => [
-            {'id_insumo_producto': 1, 'nombre': 'Pan de hamburguesa', 'medida': 'und', 'stock': 40, 'minimo': 6,
-              'estado': 'ACTIVO'},
+            {'id_insumo_producto': 7, 'nombre': 'Pan', 'medida': 'und', 'stock': 40, 'minimo': 6, 'estado': 'ACTIVO'},
           ],
-        '/categorias-insumos' => [
-            {'id_categoria': 3, 'nombre_categoria': 'Panadería', 'estado': 'ACTIVO'},
-            {'id_categoria': 4, 'nombre_categoria': 'Vieja', 'estado': 'INACTIVO'},
-          ],
-        _ => request.method == 'GET' ? [] : {'id_insumo_producto': 2},
+        _ => request.method == 'GET' ? [] : {'id_proveedor': 2},
       };
       return http.Response(jsonEncode({'ok': true, 'data': data}), request.method == 'POST' ? 201 : 200,
           headers: {'content-type': 'application/json; charset=utf-8'});
@@ -39,65 +38,48 @@ void main() {
   });
   tearDown(() => Api.cliente = http.Client());
 
-  Future<void> abrirInventario(WidgetTester tester) async {
+  Future<void> abrir(WidgetTester tester, ModuloAdmin modulo) async {
     final repo = AdminRepository();
     repo.reemplazarConServidor(await tester.runAsync(cargarModulosDelBackend) ?? {});
     final admin = UserModel(rol: Rol.administrador)..rolesBackend = const ['ADMINISTRADOR'];
     await tester.pumpWidget(AppScope(
       adminInicial: repo,
       usuarioInicial: admin,
-      child: const MaterialApp(home: Scaffold(body: AdminModuleScreen(modulo: ModuloAdmin.inventario))),
+      child: MaterialApp(home: Scaffold(body: AdminModuleScreen(modulo: modulo))),
     ));
     await tester.pumpAndSettle();
   }
 
-  testWidgets('el admin crea un insumo con lo mismo que manda la web (stock y costo en 0)', (tester) async {
-    await abrirInventario(tester);
+  testWidgets('el admin crea un proveedor activo', (tester) async {
+    await abrir(tester, ModuloAdmin.proveedores);
 
     await tester.tap(find.text('Nuevo'));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Nuevo en inventario'), findsOneWidget);
-
-    await tester.enterText(find.widgetWithText(TextField, 'Nombre *'), 'Harina');
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Categoría *'));
-    await tester.pumpAndSettle();
-    expect(find.text('Vieja'), findsNothing); // las inactivas no salen
-    await tester.tap(find.text('Panadería').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Medida *'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('g').last);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Stock mínimo'), '500');
-
+    await tester.enterText(find.widgetWithText(TextField, 'Nombre *'), 'Lácteos La Vaca');
+    await tester.enterText(find.widgetWithText(TextField, 'Teléfono'), '3004445566');
     await tester.tap(find.text('Crear'));
-    await tester.pump();
     await tester.pumpAndSettle();
 
     final post = enviadas.singleWhere((r) => r.method == 'POST');
-    expect(post.url.path, '/api/insumos');
-    expect(jsonDecode(post.body), {
-      'costo': 0, 'stock': 0, 'tiene_ficha_tecnica': false, 'estado': 'ACTIVO',
-      'nombre': 'Harina', 'id_categoria': 3, 'medida': 'g', 'minimo': 500,
-    });
+    expect(post.url.path, '/api/proveedores');
+    expect(jsonDecode(post.body), {'estado': 'ACTIVO', 'nombre': 'Lácteos La Vaca', 'telefono': '3004445566'});
   });
 
   testWidgets('sin lo obligatorio no se crea y avisa qué falta', (tester) async {
-    await abrirInventario(tester);
+    await abrir(tester, ModuloAdmin.proveedores);
     await tester.tap(find.text('Nuevo'));
     await tester.pump();
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Nombre *'), 'Harina');
     await tester.tap(find.text('Crear'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Falta: categoría.'), findsOneWidget);
+    expect(find.text('Falta: nombre.'), findsOneWidget);
     expect(enviadas, isEmpty);
   });
 
-  testWidgets('Editar dentro del detalle abre el formulario (antes no hacía nada)', (tester) async {
-    await abrirInventario(tester);
+  testWidgets('Editar dentro del detalle abre el formulario y guarda solo lo cambiado', (tester) async {
+    await abrir(tester, ModuloAdmin.proveedores);
 
     await tester.tap(find.text('Ver'));
     await tester.pumpAndSettle();
@@ -105,15 +87,22 @@ void main() {
     await tester.ensureVisible(editar);
     await tester.tap(editar);
     await tester.pumpAndSettle();
+    expect(find.text('Editar proveedores'), findsOneWidget);
 
-    expect(find.text('Editar inventario'), findsOneWidget);
-
-    // Guardar ya no revienta al cerrar la hoja y manda solo lo cambiado
-    await tester.enterText(find.widgetWithText(TextField, 'Nombre *'), 'Pan brioche');
+    await tester.enterText(find.widgetWithText(TextField, 'Teléfono'), '3009998877');
     await tester.tap(find.text('Guardar cambios'));
     await tester.pumpAndSettle();
     final patch = enviadas.singleWhere((r) => r.method == 'PATCH');
-    expect(patch.url.path, '/api/insumos/1');
-    expect(jsonDecode(patch.body), {'nombre': 'Pan brioche'});
+    expect(patch.url.path, '/api/proveedores/1');
+    expect(jsonDecode(patch.body), {'telefono': '3009998877'});
+  });
+
+  testWidgets('los insumos solo se consultan: sin Nuevo, Editar ni Eliminar', (tester) async {
+    await abrir(tester, ModuloAdmin.inventario);
+    expect(find.text('Pan'), findsOneWidget);
+    expect(find.text('Ver'), findsOneWidget);
+    expect(find.text('Nuevo'), findsNothing);
+    expect(find.text('Editar'), findsNothing);
+    expect(find.text('Eliminar'), findsNothing);
   });
 }

@@ -36,9 +36,8 @@ class MasScreen extends StatelessWidget {
       ModuloAdmin.clientes,
       ModuloAdmin.devoluciones,
     ]),
+    // Usuarios y Roles se administran en la web (fuera del alcance de la móvil)
     _Grupo('Administración', [
-      ModuloAdmin.usuarios,
-      ModuloAdmin.roles,
       ModuloAdmin.perfil,
     ]),
   ];

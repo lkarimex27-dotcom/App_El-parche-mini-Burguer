@@ -67,39 +67,10 @@ class AccionesModulo {
   bool get editable => campos.isNotEmpty;
 }
 
+// Alcance de la móvil: insumos, categorías y clientes se consultan; los productos se consultan y cambian
+// de estado; los proveedores se crean, editan, eliminan (sin compras) y activan/desactivan. Lo demás, en la web.
 const Map<ModuloAdmin, AccionesModulo> accionesPorModulo = {
-  ModuloAdmin.inventario: AccionesModulo(
-    ruta: '/insumos',
-    campos: [
-      CampoEditable('nombre', 'Nombre', obligatorio: true),
-      CampoEditable('minimo', 'Stock mínimo', tipo: TipoCampo.entero),
-      CampoEditable('maximo', 'Stock máximo', tipo: TipoCampo.decimal),
-      CampoEditable('descripcion', 'Descripción', tipo: TipoCampo.largo),
-    ],
-    anular: ModoAnular.estado,
-    eliminar: true,
-  ),
-  ModuloAdmin.productos: AccionesModulo(
-    ruta: '/productos',
-    campos: [
-      CampoEditable('nombre', 'Nombre', obligatorio: true),
-      CampoEditable('precio', 'Precio', tipo: TipoCampo.entero),
-      CampoEditable('descripcion', 'Descripción (la ve el cliente)', tipo: TipoCampo.largo),
-      CampoEditable('etiqueta', 'Etiqueta (Favorita, Nuevo…)'),
-    ],
-    anular: ModoAnular.estado,
-    eliminar: true,
-  ),
-  ModuloAdmin.categorias: AccionesModulo(
-    ruta: '/categorias-productos',
-    metodoEditar: 'PUT',
-    campos: [
-      CampoEditable('nombre_categoria', 'Nombre', obligatorio: true),
-      CampoEditable('descripcion', 'Descripción', tipo: TipoCampo.largo),
-    ],
-    anular: ModoAnular.estado,
-    eliminar: true,
-  ),
+  ModuloAdmin.productos: AccionesModulo(ruta: '/productos', anular: ModoAnular.estado),
   ModuloAdmin.proveedores: AccionesModulo(
     ruta: '/proveedores',
     campos: [
@@ -110,38 +81,7 @@ const Map<ModuloAdmin, AccionesModulo> accionesPorModulo = {
       CampoEditable('direccion', 'Dirección'),
       CampoEditable('contacto', 'Persona de contacto'),
     ],
-    // Los proveedores no se borran: sus compras los necesitan
     anular: ModoAnular.desactivar,
-  ),
-  ModuloAdmin.clientes: AccionesModulo(
-    ruta: '/clientes',
-    campos: [
-      CampoEditable('nombre', 'Nombre', obligatorio: true),
-      CampoEditable('telefono', 'Teléfono', tipo: TipoCampo.telefono),
-      CampoEditable('correo', 'Correo', tipo: TipoCampo.correo),
-      CampoEditable('direccion', 'Dirección'),
-    ],
-    anular: ModoAnular.estado,
-    eliminar: true,
-  ),
-  ModuloAdmin.usuarios: AccionesModulo(
-    ruta: '/usuarios',
-    campos: [
-      CampoEditable('nombre', 'Nombre', obligatorio: true),
-      CampoEditable('telefono', 'Teléfono', tipo: TipoCampo.telefono),
-    ],
-    anular: ModoAnular.estado,
-    eliminar: true,
-  ),
-  ModuloAdmin.roles: AccionesModulo(
-    ruta: '/roles',
-    metodoEditar: 'PUT',
-    campos: [
-      CampoEditable('nombre_rol', 'Nombre', obligatorio: true),
-      CampoEditable('descripcion', 'Descripción', tipo: TipoCampo.largo),
-    ],
-    anular: ModoAnular.estado,
-    eliminar: true,
   ),
   ModuloAdmin.compras: AccionesModulo(ruta: '/compras', anular: ModoAnular.compraConMotivo),
   ModuloAdmin.ventas: AccionesModulo(
@@ -163,10 +103,6 @@ class CrearModulo {
 const kTiposDocumento = ['Cédula de Ciudadanía', 'Cédula Extranjería', 'NIT', 'Pasaporte'];
 
 const Map<ModuloAdmin, CrearModulo> crearPorModulo = {
-  ModuloAdmin.categorias: CrearModulo('/categorias-productos', [
-    CampoEditable('nombre_categoria', 'Nombre', obligatorio: true),
-    CampoEditable('descripcion', 'Descripción', tipo: TipoCampo.largo),
-  ], fijos: {'estado': 'ACTIVO'}),
   ModuloAdmin.proveedores: CrearModulo('/proveedores', [
     CampoEditable('nombre', 'Nombre', obligatorio: true),
     CampoEditable('nit', 'NIT'),
@@ -175,22 +111,6 @@ const Map<ModuloAdmin, CrearModulo> crearPorModulo = {
     CampoEditable('direccion', 'Dirección'),
     CampoEditable('contacto', 'Persona de contacto'),
   ], fijos: {'estado': 'ACTIVO'}),
-  ModuloAdmin.clientes: CrearModulo('/clientes', [
-    CampoEditable('nombre', 'Nombre', obligatorio: true),
-    CampoEditable('tipo_documento', 'Tipo de documento', tipo: TipoCampo.opcion, opciones: kTiposDocumento),
-    CampoEditable('documento', 'Documento (6 a 10 caracteres)'),
-    CampoEditable('telefono', 'Teléfono', tipo: TipoCampo.telefono),
-    CampoEditable('correo', 'Correo', tipo: TipoCampo.correo),
-    CampoEditable('direccion', 'Dirección'),
-  ], aviso: 'Con correo se le crea su cuenta y le llega una contraseña provisional.'),
-  // Lo mismo que manda la web al crear un insumo: el stock y el costo entran con las compras
-  ModuloAdmin.inventario: CrearModulo('/insumos', [
-    CampoEditable('nombre', 'Nombre', obligatorio: true),
-    CampoEditable('id_categoria', 'Categoría', tipo: TipoCampo.categoriaInsumo, obligatorio: true),
-    CampoEditable('medida', 'Medida', tipo: TipoCampo.opcion, opciones: ['g', 'ml', 'und'], obligatorio: true),
-    CampoEditable('minimo', 'Stock mínimo', tipo: TipoCampo.entero),
-  ], fijos: {'costo': 0, 'stock': 0, 'tiene_ficha_tecnica': false, 'estado': 'ACTIVO'},
-      aviso: 'El stock y el costo entran con las compras. Su ficha técnica se arma en la web.'),
 };
 
 /// Las categorías de insumos (nombre → id) para el formulario de crear.
