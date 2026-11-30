@@ -1,9 +1,9 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/business_info.dart';
+import '../services/api.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_image.dart';
@@ -31,9 +31,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _nueva = TextEditingController();
   final _confirmar = TextEditingController();
 
-  /// El código que "se envió". Cuando conectes el backend, esto lo valida
-  /// el servidor y aquí solo se manda lo que escribió el cliente.
-  String? _codigoEnviado;
+  /// El backend manda el código al correo y, al verificarlo, entrega una
+  /// llave de un solo uso para poner la contraseña nueva.
+  String? _token;
+  bool _ocupado = false;
 
   String? _error;
   bool _ocultarNueva = true;
@@ -53,45 +54,37 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   // ───────────────────────────── Pasos ─────────────────────────────
 
-  void _enviarCodigo({bool reenvio = false}) {
+  Future<void> _enviarCodigo({bool reenvio = false}) async {
     final correo = _correo.text.trim();
     if (!correo.contains('@') || !correo.contains('.')) {
       setState(() => _error = 'Escribe un correo válido');
       return;
     }
-
-    // TODO: reemplazar por el envío real del código (correo o SMS) cuando
-    // esté el backend. Por ahora se genera aquí para poder probar el flujo.
-    final codigo = (Random().nextInt(900000) + 100000).toString();
-
+    setState(() => _ocupado = true);
+    try {
+      // El backend responde igual exista o no la cuenta (no dice qué correos están registrados)
+      await Api.post('/auth/recuperar', {'correo': correo});
+    } on ApiError catch (e) {
+      if (mounted) setState(() { _error = e.mensaje; _ocupado = false; });
+      return;
+    }
+    if (!mounted) return;
     setState(() {
-      _codigoEnviado = codigo;
+      _ocupado = false;
       _error = null;
       _paso = _Paso.codigo;
       _codigo.clear();
     });
-
     _iniciarContador();
-
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.carbon,
-          duration: const Duration(seconds: 8),
-          content: Text(
-            reenvio
-                ? 'Te reenviamos el código: $codigo'
-                : 'Código enviado a $correo: $codigo',
-            style: AppTextStyles.body(size: 12.5, color: Colors.white),
-          ),
-          action: SnackBarAction(
-            label: 'Copiar',
-            textColor: AppColors.ambar,
-            onPressed: () => Clipboard.setData(ClipboardData(text: codigo)),
-          ),
+      ..showSnackBar(SnackBar(
+        backgroundColor: AppColors.carbon,
+        content: Text(
+          reenvio ? 'Te reenviamos el código a $correo.' : 'Si $correo tiene cuenta, te llegó un código de 6 dígitos.',
+          style: AppTextStyles.body(size: 12.5, color: Colors.white),
         ),
-      );
+      ));
   }
 
   void _iniciarContador() {
@@ -109,30 +102,58 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     });
   }
 
-  void _verificarCodigo() {
-    if (_codigo.text.trim() != _codigoEnviado) {
-      setState(() => _error = 'El código no coincide, revísalo');
+  Future<void> _verificarCodigo() async {
+    final codigo = _codigo.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(codigo)) {
+      setState(() => _error = 'El código tiene 6 dígitos');
       return;
     }
+    setState(() => _ocupado = true);
+    try {
+      final data = await Api.post('/auth/recuperar/verificar', {'correo': _correo.text.trim(), 'codigo': codigo});
+      _token = data is Map ? data['token']?.toString() : null;
+    } on ApiError catch (e) {
+      if (mounted) setState(() { _error = e.mensaje; _ocupado = false; });
+      return;
+    }
+    if (!mounted) return;
     setState(() {
+      _ocupado = false;
       _error = null;
       _paso = _Paso.nueva;
     });
   }
 
-  void _guardarContrasena() {
-    if (_nueva.text.length < 6) {
-      setState(() => _error = 'La contraseña debe tener al menos 6 caracteres');
+  /// Las mismas reglas que el backend: 8 o más, mayúscula, minúscula y número.
+  static String? reglaContrasena(String c) {
+    if (c.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
+    if (!RegExp('[A-Z]').hasMatch(c)) return 'La contraseña debe incluir una mayúscula';
+    if (!RegExp('[a-z]').hasMatch(c)) return 'La contraseña debe incluir una minúscula';
+    if (!RegExp(r'\d').hasMatch(c)) return 'La contraseña debe incluir un número';
+    return null;
+  }
+
+  Future<void> _guardarContrasena() async {
+    final regla = reglaContrasena(_nueva.text);
+    if (regla != null) {
+      setState(() => _error = regla);
       return;
     }
     if (_nueva.text != _confirmar.text) {
       setState(() => _error = 'Las dos contraseñas no son iguales');
       return;
     }
-
-    // TODO: mandar la contraseña nueva al backend.
+    setState(() => _ocupado = true);
+    try {
+      await Api.post('/auth/restablecer', {'correo': _correo.text.trim(), 'token': _token ?? '', 'nueva': _nueva.text});
+    } on ApiError catch (e) {
+      if (mounted) setState(() { _error = e.mensaje; _ocupado = false; });
+      return;
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
-    ScaffoldMessenger.of(context)
+    messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
@@ -243,7 +264,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             teclado: TextInputType.emailAddress,
           ),
           const SizedBox(height: 18),
-          PrimaryButton(label: 'Enviar código', onPressed: _enviarCodigo),
+          PrimaryButton(label: _ocupado ? 'Enviando…' : 'Enviar código', onPressed: _ocupado ? null : _enviarCodigo),
         ];
 
       case _Paso.codigo:
@@ -304,7 +325,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   ),
           ),
           const SizedBox(height: 16),
-          PrimaryButton(label: 'Verificar código', onPressed: _verificarCodigo),
+          PrimaryButton(label: _ocupado ? 'Verificando…' : 'Verificar código', onPressed: _ocupado ? null : _verificarCodigo),
         ];
 
       case _Paso.nueva:
@@ -335,7 +356,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
           const SizedBox(height: 18),
           PrimaryButton(
-              label: 'Guardar contraseña', onPressed: _guardarContrasena),
+              label: _ocupado ? 'Guardando…' : 'Guardar contraseña', onPressed: _ocupado ? null : _guardarContrasena),
         ];
     }
   }
