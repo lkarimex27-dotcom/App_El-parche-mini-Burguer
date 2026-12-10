@@ -10,6 +10,7 @@ import '../widgets/aparicion.dart';
 import '../widgets/app_form_field.dart';
 import '../widgets/app_image.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/politica_datos.dart';
 import '../widgets/primary_button.dart';
 import 'main_nav_screen.dart';
 
@@ -38,6 +39,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   /// pintar todo de rojo apenas se abre la pantalla.
   bool _intentoGuardar = false;
   bool _enviando = false;
+  bool _aceptaDatos = false;
 
   @override
   void dispose() {
@@ -57,6 +59,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (!_formKey.currentState!.validate()) {
       avisarCamposIncompletos(context);
+      return;
+    }
+    if (!_aceptaDatos) {
+      avisarCamposIncompletos(context,
+          'Para crear la cuenta debes aceptar la política de tratamiento de datos.');
       return;
     }
     if (_enviando) return;
@@ -290,7 +297,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     () => _obscureConfirm = !_obscureConfirm),
                               ),
                             ),
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 10),
+                            CasillaPoliticaDatos(
+                              aceptada: _aceptaDatos,
+                              mostrarError: _intentoGuardar && !_aceptaDatos,
+                              onChanged: (v) => setState(() => _aceptaDatos = v),
+                            ),
+                            const SizedBox(height: 12),
 
                             PrimaryButton(
                                 label: _enviando ? 'Enviando código…' : 'Crear cuenta',

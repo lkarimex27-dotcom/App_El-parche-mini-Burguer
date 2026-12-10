@@ -124,6 +124,8 @@ class UserModel extends ChangeNotifier {
     final data = await Api.post('/auth/registro/verificar', {
       'correo': email.trim().toLowerCase(),
       'codigo': codigo.trim(),
+      // La pantalla de registro no deja seguir sin aceptar la política (Ley 1581)
+      'acepta_datos': true,
     }) as Map<String, dynamic>;
     await Api.guardarToken(data['token'] as String?);
     _llenarDesde(data);
