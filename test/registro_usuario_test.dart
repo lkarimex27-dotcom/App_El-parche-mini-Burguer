@@ -50,6 +50,19 @@ void main() {
     expect(find.text('Completa este campo'), findsWidgets);
   });
 
+  testWidgets('el enlace abre la política de tratamiento de datos', (tester) async {
+    await tester.pumpWidget(AppScope(
+      usuarioInicial: UserModel(),
+      child: const MaterialApp(home: RegisterScreen()),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('política de tratamiento de datos'));
+    await tester.pumpAndSettle();
+    expect(find.text('Política de tratamiento de datos personales'), findsOneWidget);
+    expect(find.text('5. Tus derechos'), findsOneWidget);
+  });
+
   testWidgets('el tipo de documento incluye PPT', (tester) async {
     await tester.pumpWidget(AppScope(
       usuarioInicial: UserModel(),
@@ -108,6 +121,14 @@ void main() {
     await tester.enterText(campos.at(5), 'clave123');
     await tester.pump();
 
+    // Sin aceptar la política de datos no se envía nada
+    await tester.tap(find.text('Crear cuenta').last);
+    await tester.pumpAndSettle();
+    expect(peticiones, isEmpty);
+    expect(find.text('Para crear la cuenta debes aceptar la política de tratamiento de datos.'), findsOneWidget);
+
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
     await tester.tap(find.text('Crear cuenta').last);
     await tester.pumpAndSettle();
 
@@ -124,7 +145,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final verificar = peticiones.where((p) => p.url.path.endsWith('/auth/registro/verificar')).single;
-    expect(jsonDecode(verificar.body), {'correo': 'andres.gomez@correo.com', 'codigo': '123456'});
+    expect(jsonDecode(verificar.body), {'correo': 'andres.gomez@correo.com', 'codigo': '123456', 'acepta_datos': true});
     expect(Api.tieneSesion, isTrue);
     expect(usuario.tipoDocumento, 'C.C.');
     expect(usuario.nombre, 'Andrés Gómez Ruiz');
