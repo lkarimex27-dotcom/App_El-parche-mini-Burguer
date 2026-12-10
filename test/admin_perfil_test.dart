@@ -83,14 +83,14 @@ void main() {
     await tester.pumpAndSettle();
 
     // Nada se recorta con puntos suspensivos.
-    for (final nombre in ['Fichas técnicas', 'Roles y permisos',
+    for (final nombre in ['Fichas técnicas', 'Mi perfil',
         'Proveedores', 'Devoluciones', 'Categorías']) {
       final texto = tester.widget<Text>(find.text(nombre));
       expect(texto.overflow, isNot(TextOverflow.ellipsis), reason: nombre);
     }
 
     // Los de dos palabras se parten por el espacio, en dos líneas.
-    for (final nombre in ['Fichas técnicas', 'Roles y permisos']) {
+    for (final nombre in ['Fichas técnicas']) {
       expect(tester.getSize(find.text(nombre)).height, greaterThan(20),
           reason: nombre);
     }

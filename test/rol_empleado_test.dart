@@ -76,10 +76,9 @@ void main() {
     }
   });
 
-  test('empleado@ entra al panel como empleado', () {
-    // TEMPORAL igual que el resto: mientras no hay backend el rol sale del
-    // correo con el que se inicia sesión.
-    final usuario = UserModel()..iniciarSesionConCorreo('empleado@elparche.com');
+  test('un rol del negocio (no cliente) entra al panel como empleado', () {
+    // El rol sale de los roles de la cuenta en el backend
+    final usuario = UserModel(rol: rolDesdeBackend(['EMPLEADO']));
     expect(usuario.rol, Rol.empleado);
     expect(usuario.rol.esDelPanel, isTrue);
 

@@ -121,7 +121,7 @@ class _EntregaHistorica extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Pedido #${pedido.id}',
+                  Text('Pedido ${pedido.codigo}',
                       style: AppTextStyles.heading(size: 12.5)),
                   Text(
                       pedido.cliente.isEmpty

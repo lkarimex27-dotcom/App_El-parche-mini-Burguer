@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/documento.dart';
+import '../services/api.dart';
 import '../state/app_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -26,6 +27,7 @@ class _ProfileDataScreenState extends State<ProfileDataScreen> {
   late String _tipoDocumento;
 
   bool _intentoGuardar = false;
+  bool _guardando = false;
 
   @override
   void initState() {
@@ -47,7 +49,7 @@ class _ProfileDataScreenState extends State<ProfileDataScreen> {
     super.dispose();
   }
 
-  void _guardar() {
+  Future<void> _guardar() async {
     setState(() => _intentoGuardar = true);
 
     if (!_formKey.currentState!.validate()) {
@@ -56,8 +58,30 @@ class _ProfileDataScreenState extends State<ProfileDataScreen> {
     }
 
     final messenger = ScaffoldMessenger.of(context);
+    final usuario = AppScope.usuarioSinEscuchar(context);
 
-    AppScope.usuarioSinEscuchar(context).actualizarDatos(
+    // Con sesión se guarda en el servidor (el mismo perfil que ve la web); el correo no se cambia aquí.
+    if (Api.tieneSesion) {
+      setState(() => _guardando = true);
+      try {
+        await Api.patch('/auth/me', {
+          'nombre': _nombre.text.trim(),
+          'tipo_documento': tipoDocumentoParaBackend(_tipoDocumento),
+          'documento': _documento.text.trim(),
+          'telefono': _telefono.text.trim(),
+        });
+      } on ApiError catch (e) {
+        if (!mounted) return;
+        setState(() => _guardando = false);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text('No se guardó: ${e.mensaje}')));
+        return;
+      }
+      if (!mounted) return;
+    }
+
+    usuario.actualizarDatos(
       nombre: _nombre.text,
       email: _email.text,
       telefono: _telefono.text,
@@ -133,7 +157,9 @@ class _ProfileDataScreenState extends State<ProfileDataScreen> {
                     teclado: TextInputType.number,
                     obligatorio: true,
                     formatters: [FilteringTextInputFormatter.digitsOnly],
-                    validarAdemas: (v) => v.length < 5 ? 'Número muy corto' : null,
+                    validarAdemas: (v) => v.length < 6 || v.length > 10
+                        ? 'Entre 6 y 10 dígitos'
+                        : null,
                   ),
                 ),
               ],
@@ -144,14 +170,19 @@ class _ProfileDataScreenState extends State<ProfileDataScreen> {
               style: AppTextStyles.body(size: 10, color: AppColors.muted),
             ),
             const SizedBox(height: 12),
-            AppTextField(
-              controller: _email,
-              hint: 'Correo electrónico',
-              icon: Icons.mail_outline_rounded,
-              teclado: TextInputType.emailAddress,
-              obligatorio: true,
-              validarAdemas: (v) =>
-                  !v.contains('@') || !v.contains('.') ? 'Correo no válido' : null,
+            // El correo es el usuario para entrar: se ve, pero no se edita aquí
+            IgnorePointer(
+              ignoring: Api.tieneSesion,
+              child: AppTextField(
+                controller: _email,
+                hint: 'Correo electrónico',
+                icon: Icons.mail_outline_rounded,
+                teclado: TextInputType.emailAddress,
+                obligatorio: true,
+                validarAdemas: (v) => !v.contains('@') || !v.contains('.')
+                    ? 'Correo no válido'
+                    : null,
+              ),
             ),
             const SizedBox(height: 12),
             AppTextField(
@@ -164,7 +195,9 @@ class _ProfileDataScreenState extends State<ProfileDataScreen> {
               validarAdemas: (v) => v.length < 7 ? 'Teléfono no válido' : null,
             ),
             const SizedBox(height: 22),
-            PrimaryButton(label: 'Guardar cambios', onPressed: _guardar),
+            PrimaryButton(
+                label: _guardando ? 'Guardando…' : 'Guardar cambios',
+                onPressed: _guardando ? null : _guardar),
           ],
         ),
       ),

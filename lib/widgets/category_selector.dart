@@ -75,6 +75,25 @@ class _CategoriaCircle extends StatelessWidget {
     this.imageUrl,
   });
 
+  /// Una palabra larga («Hamburguesas») se encoge en su línea en vez de
+  /// partirse a la mitad; con varias palabras se reparte en dos líneas.
+  Widget _etiqueta() {
+    final unaPalabra = !label.trim().contains(' ');
+    final texto = Text(
+      label,
+      textAlign: TextAlign.center,
+      maxLines: unaPalabra ? 1 : 2,
+      softWrap: !unaPalabra,
+      overflow: unaPalabra ? TextOverflow.visible : TextOverflow.ellipsis,
+      style: AppTextStyles.heading(
+        size: 10.5,
+        weight: selected ? FontWeight.w800 : FontWeight.w600,
+        color: selected ? AppColors.carbon : AppColors.muted,
+      ),
+    );
+    return unaPalabra ? FittedBox(fit: BoxFit.scaleDown, child: texto) : texto;
+  }
+
   @override
   Widget build(BuildContext context) {
     const double diametro = 66;
@@ -129,17 +148,7 @@ class _CategoriaCircle extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.heading(
-                size: 10.5,
-                weight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? AppColors.carbon : AppColors.muted,
-              ),
-            ),
+            _etiqueta(),
           ],
         ),
       ),

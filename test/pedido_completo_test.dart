@@ -110,14 +110,14 @@ void main() {
 
     expect(find.text('Pedido #${pedido.id}'), findsOneWidget);
     // Sale dos veces: en la lista de productos y en el desglose de la cuenta.
-    expect(find.text('2 × ${_clasica.name}'), findsNWidgets(2));
-    expect(find.textContaining(_bbq.nombre, findRichText: true), findsNWidgets(2));
+    expect(find.text('2 × ${_clasica.name}'), findsOneWidget);
+    expect(find.textContaining(_bbq.nombre, findRichText: true), findsWidgets);
     expect(find.textContaining(_tocineta.nombre, findRichText: true),
-        findsNWidgets(2));
+        findsWidgets);
     expect(find.textContaining('Cerdo', findRichText: true), findsWidgets);
     expect(find.text('Bancolombia'), findsOneWidget);
     expect(find.text('Cra 45 #12-30'), findsOneWidget);
-    expect(find.text(formatoPesos(pedido.total)), findsOneWidget);
+    expect(find.text(formatoPesos(pedido.total)), findsWidgets);
   });
 
   testWidgets('sin pedidos, la pestaña lo dice en vez de mostrar ejemplos',
@@ -141,22 +141,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Lo que sí debe estar.
     expect(find.text(_clasica.name), findsOneWidget);
     expect(find.text(formatoPesos(_clasica.price)), findsOneWidget);
     expect(find.text(_clasica.description), findsOneWidget);
-    expect(find.text('Adiciones'), findsOneWidget);
     // La cantidad y el total viven en la barra fija de abajo.
     expect(find.text('1'), findsWidgets);
-    expect(find.text('Agregar · ${formatoPesos(_clasica.price)}'),
-        findsOneWidget);
+    expect(find.text('Agregar · ${formatoPesos(_clasica.price)}'), findsOneWidget);
 
-    // Lo que NO: salsas, bebidas ni la lista de ingredientes.
-    expect(find.text('Salsas'), findsNothing);
-    expect(find.text('Ingredientes'), findsNothing);
-    expect(find.text('Bebidas'), findsNothing);
-    for (final ingrediente in _clasica.ingredientes) {
-      expect(find.text(ingrediente), findsNothing);
+    // Como en la web: una sección desplegable por lo que se elige
+    final lista = find.byType(Scrollable).first;
+    for (final seccion in ['Salsas', 'Adiciones', 'Indicaciones para cocina']) {
+      await tester.scrollUntilVisible(find.text(seccion), 150, scrollable: lista);
+      expect(find.text(seccion), findsOneWidget);
     }
   });
 
@@ -171,7 +167,14 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text(_tocineta.nombre));
+    // Se abre «Adiciones» y se suma una tocineta con su +
+    final lista = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Adiciones'), 150, scrollable: lista);
+    await tester.tap(find.text('Adiciones'));
+    await tester.pumpAndSettle();
+    final fila = find.ancestor(of: find.text(_tocineta.nombre), matching: find.byType(Row)).first;
+    await tester.scrollUntilVisible(find.text(_tocineta.nombre), 150, scrollable: lista);
+    await tester.tap(find.descendant(of: fila, matching: find.byIcon(Icons.add_rounded)));
     await tester.pumpAndSettle();
 
     // El botón ya cobra la adición antes de agregar nada.

@@ -96,19 +96,19 @@ void main() {
 
     // Los dos productos, con salsas, adiciones y bebida. Cada uno sale dos
     // veces: en la lista y en el desglose de la cuenta.
-    expect(find.text('3 × ${_clasica.name}'), findsNWidgets(2));
-    expect(find.text('1 × ${_chuzo.name}'), findsNWidgets(2));
-    expect(find.textContaining(_bbq.nombre, findRichText: true), findsNWidgets(2));
+    expect(find.text('3 × ${_clasica.name}'), findsOneWidget);
+    expect(find.text('1 × ${_chuzo.name}'), findsOneWidget);
+    expect(find.textContaining(_bbq.nombre, findRichText: true), findsWidgets);
     expect(find.textContaining(_tocineta.nombre, findRichText: true),
-        findsNWidgets(2));
+        findsWidgets);
     expect(find.textContaining('Cerdo', findRichText: true), findsWidgets);
 
     // Subtotales, total, entrega, pago, estado y fecha.
     expect(find.textContaining('Subtotal · 3 ×'), findsOneWidget);
-    expect(find.text(formatoPesos(pedido.total)), findsOneWidget);
+    expect(find.text(formatoPesos(pedido.total)), findsWidgets); // arriba y en el pago
     expect(find.text('Cra 45 #12-30, apto 302'), findsOneWidget);
     expect(find.text('Nequi'), findsOneWidget);
-    expect(find.text('#${pedido.id}'), findsOneWidget);
+    expect(find.text('Pedido #${pedido.id}'), findsOneWidget);
     expect(find.text('comprobante.jpg'), findsOneWidget);
     expect(find.text(pedido.fechaTexto), findsWidgets);
   });

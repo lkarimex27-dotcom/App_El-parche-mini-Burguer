@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/order.dart';
 import '../models/extras.dart';
+import '../services/api.dart';
+import '../services/pedidos_api.dart';
 import 'cart_model.dart';
 
 /// Los pedidos del cliente. Se crean a partir del carrito cuando se
@@ -120,6 +122,61 @@ class OrdersModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Trae los pedidos de la cuenta con su estado real (reemplaza los
+  /// guardados en el celular, que quedan como copia para verlos sin internet).
+  Future<void> cargarDelBackend() async {
+    final pedidos = await misPedidos();
+    _pedidos
+      ..clear()
+      ..addAll(pedidos);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Repartidor: los domicilios del negocio (en camino, en cocina y
+  /// entregados recientes) con su estado real.
+  Future<void> cargarEntregas(String correo) async {
+    final entregas = await entregasDelRepartidor(correo);
+    _pedidos
+      ..clear()
+      ..addAll(entregas);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Panel (administrador o empleado): todos los pedidos con su estado real.
+  Future<void> cargarTodos() async {
+    final todos = [for (final p in await Api.lista('/pedidos')) pedidoDesdeBackend(p)]
+      ..sort((a, b) => b.fecha.compareTo(a.fecha));
+    _pedidos
+      ..clear()
+      ..addAll(todos);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Repartidor: entrega y cobra en el backend; aquí queda entregado y pagado.
+  Future<void> entregarYCobrar(Order pedido, {int? efectivo, String? fotoDataUrl}) async {
+    await entregarEnBackend(pedido, efectivo: efectivo, fotoDataUrl: fotoDataUrl);
+    pedido.estadoPago = 'Pagado';
+    cambiarEstado(pedido, OrderStatus.entregado);
+  }
+
+  /// Un pedido recién creado en el backend: va de primero.
+  void agregarDelBackend(Order pedido) {
+    _pedidos.removeWhere((p) => p.id == pedido.id);
+    _pedidos.insert(0, pedido);
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
+  /// Al cerrar sesión: los pedidos eran de esa cuenta.
+  void vaciar() {
+    _pedidos.clear();
+    notifyListeners();
+    unawaited(_guardar());
+  }
+
   /// Pasa el carrito a pedido. Devuelve el pedido creado.
   Order crearDesdeCarrito({
     required CartModel carrito,
@@ -211,6 +268,7 @@ class OrdersModel extends ChangeNotifier {
                   'salsas': linea.salsas.map(_extraAJson).toList(),
                   'adiciones': linea.adiciones.map(_extraAJson).toList(),
                   'opciones': linea.opciones,
+                  'nota': linea.nota,
                 })
             .toList(),
         'subtotal': pedido.subtotal,
@@ -220,6 +278,12 @@ class OrdersModel extends ChangeNotifier {
         'direccion': pedido.direccion,
         'comprobante': pedido.comprobante,
         'note': pedido.note,
+        'idBackend': pedido.idBackend,
+        'estadoPago': pedido.estadoPago,
+        'abono': pedido.abono,
+        'estadoBackend': pedido.estadoBackend,
+        'pagoMixto': pedido.pagoMixto,
+        'domiciliarioId': pedido.domiciliarioId,
         'historial': pedido.historial
             .map((evento) => {
                   'fecha': evento.fecha.toIso8601String(),
@@ -243,6 +307,7 @@ class OrdersModel extends ChangeNotifier {
         salsas: _extrasDesdeJson(linea['salsas']),
         adiciones: _extrasDesdeJson(linea['adiciones']),
         opciones: Map<String, String>.from(linea['opciones'] as Map),
+        nota: linea['nota'] as String? ?? '',
       );
     }).toList();
     final historial = (dato['historial'] as List<dynamic>).map((valor) {
@@ -266,7 +331,13 @@ class OrdersModel extends ChangeNotifier {
       direccion: dato['direccion'] as String?,
       comprobante: dato['comprobante'] as String?,
       note: dato['note'] as String?,
-      historial: List.unmodifiable(historial),
+      idBackend: dato['idBackend'] as int?,
+      estadoPago: dato['estadoPago'] as String?,
+      abono: dato['abono'] as int? ?? 0,
+      estadoBackend: dato['estadoBackend'] as String?,
+      pagoMixto: dato['pagoMixto'] as bool? ?? false,
+      domiciliarioId: dato['domiciliarioId'] as String?,
+      historial: historial,
     );
   }
 

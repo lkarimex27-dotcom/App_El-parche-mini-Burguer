@@ -9,7 +9,7 @@ class Categoria {
   const Categoria(this.nombre, this.icono);
 }
 
-const List<Categoria> kCategorias = [
+const List<Categoria> _categoriasDeRespaldo = [
   Categoria('Hamburguesas', Icons.lunch_dining),
   Categoria('Arepas', Icons.breakfast_dining),
   Categoria('Chuzos', Icons.outdoor_grill),
@@ -18,6 +18,11 @@ const List<Categoria> kCategorias = [
   Categoria('Perros', Icons.dinner_dining),
   Categoria('Salchipapas', Icons.fastfood),
 ];
+
+/// Las categorías del menú: las del backend en cuanto carga; mientras
+/// tanto, o sin conexión, las de respaldo.
+List<Categoria> _categorias = _categoriasDeRespaldo;
+List<Categoria> get kCategorias => _categorias;
 
 /// Las bebidas NO son una categoría del menú: se escogen desde el carrito.
 const String kCategoriaBebidas = 'Bebidas';
@@ -131,7 +136,7 @@ const String _ensalada = 'Ensalada: repollo o lechuga';
 
 /// Catálogo del negocio. Cuando conectes la API, esta lista es lo único
 /// que hay que reemplazar: las pantallas ya leen de aquí.
-const List<Product> demoProducts = [
+const List<Product> menuDeRespaldo = [
   // ═══════════════════════ HAMBURGUESAS ═══════════════════════
   Product(
     id: 'mini_burguer',
@@ -905,6 +910,31 @@ const List<Product> demoProducts = [
     permiteAdiciones: false,
   ),
 ];
+
+/// El menú vigente: el del backend (ver services/menu_api.dart) o, sin
+/// conexión, [menuDeRespaldo].
+List<Product> _menu = menuDeRespaldo;
+List<Product> get demoProducts => _menu;
+
+/// Sube cada vez que llega el menú del backend: las pantallas del menú lo
+/// escuchan para redibujarse (puede llegar después de que se abrieron).
+final ValueNotifier<int> versionMenu = ValueNotifier(0);
+
+/// Cambia el menú por el del backend (productos y categorías).
+void reemplazarMenu(List<Product> productos, List<Categoria> categorias) {
+  if (productos.isEmpty) return;
+  _menu = List.unmodifiable(productos);
+  if (categorias.isNotEmpty) _categorias = List.unmodifiable(categorias);
+  versionMenu.value++;
+}
+
+/// Sin el catálogo del servidor no se sabe qué tiene insumos: el menú queda
+/// vacío en lugar de mostrar el de respaldo con productos que quizá no hay.
+void vaciarMenu() {
+  if (_menu.isEmpty) return;
+  _menu = const [];
+  versionMenu.value++;
+}
 
 /// Lo que se ve en el menú: todo menos las bebidas.
 List<Product> get productosDelMenu =>

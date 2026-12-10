@@ -17,3 +17,15 @@ String formatoPesos(int valor) {
 
   return '${valor < 0 ? '-' : ''}\$$salida';
 }
+
+/// Una cantidad como se escribe en Colombia: 11.850 · 1,5 · 7.000 (sin
+/// ceros sobrantes: «7000.0» se ve «7.000»).
+String formatoCantidad(num valor) {
+  final entero = valor.truncate();
+  final decimales = (valor - entero).abs();
+  final base = formatoPesos(entero).substring(entero < 0 ? 2 : 1);
+  final signo = valor < 0 && entero == 0 ? '-' : (entero < 0 ? '-' : '');
+  if (decimales < 0.005) return '$signo$base';
+  final resto = decimales.toStringAsFixed(2).substring(2).replaceAll(RegExp(r'0+$'), '');
+  return '$signo$base,$resto';
+}

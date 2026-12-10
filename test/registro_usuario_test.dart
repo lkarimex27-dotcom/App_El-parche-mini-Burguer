@@ -1,5 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:parche_mini_burger/services/api.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:parche_mini_burger/models/documento.dart';
 import 'package:parche_mini_burger/screens/home_screen.dart';
 import 'package:parche_mini_burger/screens/profile_screen.dart';
@@ -58,8 +64,33 @@ void main() {
     expect(kTiposDocumento.any((t) => t.codigo == 'PPT'), isTrue);
   });
 
-  testWidgets('al registrarse se guardan los datos de esa persona',
+  testWidgets('al registrarse se crea la cuenta en el backend con el código del correo',
       (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final peticiones = <http.Request>[];
+    Api.cliente = MockClient((request) async {
+      peticiones.add(request);
+      final cuerpo = jsonDecode(request.body) as Map;
+      final data = request.url.path.endsWith('/verificar')
+          ? {
+              'token': 'token-nuevo',
+              'usuario': {
+                'id_usuario': 90,
+                'nombre': 'Andrés Gómez Ruiz',
+                'correo': cuerpo['correo'],
+                'telefono': '3009876543',
+                'tipo_documento': 'Cédula de Ciudadanía',
+                'documento': '1234567890',
+                'roles': ['CLIENTE'],
+                'direcciones': [],
+              },
+              'permisos': [],
+            }
+          : null;
+      return http.Response(jsonEncode({'ok': true, 'data': data}), 200,
+          headers: {'content-type': 'application/json; charset=utf-8'});
+    });
+    addTearDown(() => Api.cliente = http.Client());
     final usuario = UserModel();
 
     await tester.pumpWidget(AppScope(
@@ -78,8 +109,24 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.text('Crear cuenta').last);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
+    // Paso 1: los datos van al backend, que manda el código al correo
+    final solicitud = jsonDecode(peticiones.single.body) as Map;
+    expect(peticiones.single.url.path, endsWith('/auth/registro/solicitar'));
+    expect(solicitud['correo'], 'andres.gomez@correo.com');
+    expect(solicitud['tipo_documento'], 'Cédula de Ciudadanía');
+    expect(find.text('Confirma tu correo'), findsOneWidget);
+
+    // Paso 2: con el código queda creada y abierta
+    await tester.enterText(find.byType(TextField).last, '123456');
+    await tester.tap(find.widgetWithText(FilledButton, 'Crear cuenta'));
+    await tester.pumpAndSettle();
+
+    final verificar = peticiones.where((p) => p.url.path.endsWith('/auth/registro/verificar')).single;
+    expect(jsonDecode(verificar.body), {'correo': 'andres.gomez@correo.com', 'codigo': '123456'});
+    expect(Api.tieneSesion, isTrue);
+    expect(usuario.tipoDocumento, 'C.C.');
     expect(usuario.nombre, 'Andrés Gómez Ruiz');
     expect(usuario.email, 'andres.gomez@correo.com');
     expect(usuario.telefono, '3009876543');

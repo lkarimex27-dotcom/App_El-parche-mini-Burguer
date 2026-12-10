@@ -1,5 +1,6 @@
+import '../../models/precio.dart';
 import 'package:flutter/material.dart';
-import '../../admin/data/admin_mock.dart';
+import '../../admin/data/indicadores.dart';
 import '../../admin/models/permisos.dart';
 import '../../admin/widgets/admin_card.dart';
 import '../../admin/widgets/admin_states.dart';
@@ -254,11 +255,13 @@ class _Alertas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (insumosBajos.isEmpty) return const SizedBox.shrink();
+    // Los insumos reales bajo su mínimo (o los de ejemplo, sin sesión)
+    final bajos = Indicadores.de(AppScope.admin(context), AppScope.pedidos(context).pedidos).insumosBajos;
+    if (bajos.isEmpty) return const SizedBox.shrink();
 
     return Column(
       children: [
-        for (final insumo in insumosBajos)
+        for (final insumo in bajos)
           Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -277,7 +280,7 @@ class _Alertas extends StatelessWidget {
                 Expanded(
                   child: Text(
                     'Va a faltar ${insumo.nombre.toLowerCase()}: quedan '
-                    '${insumo.stock} de ${insumo.minimo} ${insumo.unidad}',
+                    '${formatoCantidad(insumo.stock)} de ${formatoCantidad(insumo.minimo)} ${insumo.unidad}',
                     style: AppTextStyles.body(
                         size: 11.5, color: AppColors.texto(context)),
                   ),
@@ -341,7 +344,7 @@ class _ProximaTarea extends StatelessWidget {
                         size: 11, color: AppColors.textoSuave(context))),
                 const SizedBox(height: 3),
                 Text(
-                  p == null ? 'Nada pendiente' : 'Preparar pedido #${p.id}',
+                  p == null ? 'Nada pendiente' : 'Preparar pedido ${p.codigo}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.heading(
@@ -556,7 +559,7 @@ class _FilaPedido extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Pedido #${pedido.id}',
+                  Text('Pedido ${pedido.codigo}',
                       style: AppTextStyles.heading(
                           size: 12.5, color: AppColors.texto(context))),
                   const SizedBox(height: 2),

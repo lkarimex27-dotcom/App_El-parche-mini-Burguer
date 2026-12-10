@@ -10,8 +10,10 @@ enum ModuloAdmin {
   compras,
   productos,
   categorias,
+  categoriasInsumos,
   fichasTecnicas,
   perdidas,
+  noConformes,
   proveedores,
   clientes,
   ventas,
@@ -38,10 +40,14 @@ extension ModuloAdminUi on ModuloAdmin {
         return 'Productos';
       case ModuloAdmin.categorias:
         return 'Categorías';
+      case ModuloAdmin.categoriasInsumos:
+        return 'Categorías de insumos';
       case ModuloAdmin.fichasTecnicas:
         return 'Fichas técnicas';
       case ModuloAdmin.perdidas:
         return 'Pérdidas';
+      case ModuloAdmin.noConformes:
+        return 'Producto no conforme';
       case ModuloAdmin.proveedores:
         return 'Proveedores';
       case ModuloAdmin.clientes:
@@ -75,10 +81,14 @@ extension ModuloAdminUi on ModuloAdmin {
         return Icons.lunch_dining_outlined;
       case ModuloAdmin.categorias:
         return Icons.category_outlined;
+      case ModuloAdmin.categoriasInsumos:
+        return Icons.inventory_2_outlined;
       case ModuloAdmin.fichasTecnicas:
         return Icons.description_outlined;
       case ModuloAdmin.perdidas:
         return Icons.report_gmailerrorred_outlined;
+      case ModuloAdmin.noConformes:
+        return Icons.rule_outlined;
       case ModuloAdmin.proveedores:
         return Icons.local_shipping_outlined;
       case ModuloAdmin.clientes:

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/order.dart';
+import '../../models/precio.dart';
 import '../../models/business_info.dart';
 import '../../state/app_scope.dart';
 import '../../theme/app_colors.dart';
@@ -30,9 +31,20 @@ class InicioDomiciliarioScreen extends StatelessWidget {
         .length;
     final pendientes = asignados
         .where((pedido) =>
+            pedido.status == OrderStatus.aprobado ||
             pedido.status == OrderStatus.listo ||
             pedido.status == OrderStatus.preparacion)
         .length;
+    // Por entregar: lo que va en camino primero; lo entregado está en Historial
+    int urgencia(Order p) => switch (p.status) {
+          OrderStatus.enCamino => 0,
+          OrderStatus.enLocal => 1,
+          OrderStatus.listo => 2,
+          OrderStatus.preparacion => 3,
+          _ => 4,
+        };
+    final porEntregar = asignados.where((p) => !p.estaCerrado).toList()
+      ..sort((a, b) => urgencia(a).compareTo(urgencia(b)));
 
     return SafeArea(
       child: ListView(
@@ -158,16 +170,16 @@ class InicioDomiciliarioScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Aparicion(
             orden: 4,
-            child: Text('Pedidos asignados',
+            child: Text('Por entregar · ${porEntregar.length}',
                 style: AppTextStyles.heading(size: 15)),
           ),
           const SizedBox(height: 10),
-          if (asignados.isEmpty)
+          if (porEntregar.isEmpty)
             const DomiciliarioCard(
-              child: Text('No tienes pedidos asignados en este momento.'),
+              child: Text('No hay domicilios por entregar en este momento.'),
             )
           else
-            ...asignados.asMap().entries.map(
+            ...porEntregar.asMap().entries.map(
                   (entry) => Aparicion(
                     orden: 4 + entry.key,
                     child: _PedidoAsignado(pedido: entry.value),
@@ -220,7 +232,7 @@ class _PedidoAsignado extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text('Pedido #${pedido.id}',
+                    child: Text('Pedido ${pedido.codigo}',
                         style: AppTextStyles.heading(size: 13.5)),
                   ),
                   EstadoEntregaBadge(estado: pedido.status),
@@ -235,9 +247,29 @@ class _PedidoAsignado extends StatelessWidget {
                       AppTextStyles.body(size: 12.5, weight: FontWeight.w600)),
               const SizedBox(height: 3),
               Text(pedido.direccion ?? 'Sin dirección de entrega',
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppTextStyles.body(size: 11, color: AppColors.muted)),
+              if (pedido.idBackend != null) ...[
+                const SizedBox(height: 9),
+                // Lo primero que necesita saber al salir: cuánto cobrar
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: (pedido.porCobrar == 0 ? AppColors.verde : AppColors.tomate)
+                        .withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Text(
+                    pedido.porCobrar == 0
+                        ? 'Pagado · no cobrar'
+                        : 'Cobrar ${formatoPesos(pedido.porCobrar)}',
+                    style: AppTextStyles.heading(
+                        size: 11.5,
+                        color: pedido.porCobrar == 0 ? AppColors.verde : AppColors.tomate),
+                  ),
+                ),
+              ],
               if (pedido.horaEstimada != null) ...[
                 const SizedBox(height: 7),
                 Row(

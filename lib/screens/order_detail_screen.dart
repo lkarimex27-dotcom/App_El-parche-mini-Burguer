@@ -8,100 +8,102 @@ import '../widgets/app_image.dart';
 import '../widgets/order_progress.dart';
 import '../widgets/order_status_badge.dart';
 import '../models/precio.dart';
+import '../services/enlaces.dart';
+import '../state/app_scope.dart';
+import '../widgets/logo_pago.dart';
 
-/// Detalle completo del pedido: cada producto con sus salsas, adiciones y
-/// gaseosa (sabor y tamaño), más los totales, el pago y la entrega. Es la
-/// información que quedó guardada al confirmar, no se recalcula.
+/// Detalle completo del pedido: en qué va, cada producto con sus salsas,
+/// adiciones y nota, la entrega, el pago (con lo abonado y lo que falta) y el
+/// historial con sus horas. Se lee siempre la versión más nueva del pedido
+/// (la lista se actualiza sola desde el backend).
 class OrderDetailScreen extends StatelessWidget {
   final Order order;
   const OrderDetailScreen({super.key, required this.order});
 
   @override
   Widget build(BuildContext context) {
+    final pedido = AppScope.pedidos(context).porId(order.id) ?? order;
+    final recoge = pedido.direccion == null;
+    final pagado = pedido.estadoPago == 'Pagado';
     return Scaffold(
       backgroundColor: AppColors.crema,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.crema,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.carbon),
-        title:
-            Text('Pedido #${order.id}', style: AppTextStyles.heading(size: 15)),
+        title: Text('Pedido ${pedido.codigo}', style: AppTextStyles.heading(size: 16)),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
-          Row(
-            children: [
-              Flexible(child: OrderStatusBadge(status: order.status)),
-              const SizedBox(width: 10),
-              // La hora cambia de ancho según el día ("9:05 a.m." vs
-              // "12:05 p.m."), así que se deja encoger en vez de desbordar.
-              Flexible(
-                child: Text(
-                  order.fechaTexto,
-                  textAlign: TextAlign.right,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTextStyles.body(size: 11.5, color: AppColors.muted),
+          // ── Encabezado: estado, fecha y total ──
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.carbon,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(child: OrderStatusBadge(status: pedido.status)),
+                const Spacer(),
+                Text(pedido.fechaTexto, style: AppTextStyles.body(size: 11.5, color: Colors.white70)),
+              ]),
+              const SizedBox(height: 14),
+              Text('Total', style: AppTextStyles.body(size: 12, color: Colors.white70)),
+              Text(formatoPesos(pedido.total), style: AppTextStyles.heading(size: 28, color: AppColors.ambar)),
+              const SizedBox(height: 4),
+              Row(children: [
+                LogoPago(metodo: pedido.metodoPago, tamano: 26),
+                const SizedBox(width: 8),
+                Text(
+                  '${pedido.metodoPago}${pedido.estadoPago == null ? '' : ' · ${_estadoPago(pedido)}'}',
+                  style: AppTextStyles.body(size: 12.5, color: Colors.white),
                 ),
-              ),
-            ],
+              ]),
+            ]),
           ),
-          if (order.note != null) ...[
+          if (pedido.note != null) ...[
             const SizedBox(height: 10),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: order.status.background,
+                color: pedido.status.background,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(order.note!,
-                  style: AppTextStyles.body(
-                      size: 11.5, color: order.status.color)),
+              child: Text(pedido.note!, style: AppTextStyles.body(size: 12, color: pedido.status.color)),
             ),
           ],
           const SizedBox(height: 14),
-          OrderProgress(order: order),
-          const SizedBox(height: 16),
-          Text('Lo que pediste', style: AppTextStyles.heading(size: 13)),
+          _Tarjeta(titulo: '¿En qué va?', hijos: [OrderProgress(order: pedido)]),
+          const SizedBox(height: 12),
+          Text('Lo que pediste', style: AppTextStyles.heading(size: 14)),
           const SizedBox(height: 10),
-          ...order.lineas.map((linea) => _LineaPedido(linea: linea)),
-          const SizedBox(height: 6),
+          ...pedido.lineas.map((linea) => _LineaPedido(linea: linea)),
+          const SizedBox(height: 2),
           _Tarjeta(
-            titulo: 'Resumen de pago',
+            titulo: recoge ? 'Recoges en el local' : 'Entrega a domicilio',
             hijos: [
-              // La cuenta completa, renglón por renglón: el producto, cada
-              // adición y cada salsa que cobra. Así el cliente puede
-              // comprobar de dónde sale el total sin devolverse a mirar.
-              for (final linea in order.lineas) ...[
-                _Renglon(
-                  texto: '${linea.cantidad} × ${linea.nombre}',
-                  valor: formatoPesos(linea.precioBase * linea.cantidad),
-                  destacado: true,
-                ),
-                for (final extra in [...linea.salsas, ...linea.adiciones])
-                  if (!extra.esGratis)
-                    _Renglon(
-                      texto: '   ${linea.cantidad} × ${extra.nombre}',
-                      valor: formatoPesos(extra.precio * linea.cantidad),
-                    )
-                  else
-                    _Renglon(texto: '   ${extra.nombre}', valor: 'Sin costo'),
-                for (final opcion in linea.opciones.entries)
-                  _Renglon(
-                      texto: '   ${opcion.key}: ${opcion.value}', valor: ''),
-                const SizedBox(height: 4),
-              ],
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Divider(height: 1, color: AppColors.borde),
+              _ConIcono(
+                icono: recoge ? Icons.storefront_rounded : Icons.location_on_rounded,
+                texto: pedido.direccion ?? BusinessInfo.direccion,
               ),
-              _Fila(
-                  label: '${order.itemCount} productos',
-                  value: formatoPesos(order.subtotal)),
+              if (pedido.cliente.isNotEmpty)
+                _ConIcono(
+                  icono: Icons.person_rounded,
+                  texto: 'Recibe ${pedido.cliente}${pedido.telefonoCliente == null ? '' : ' · ${pedido.telefonoCliente}'}',
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _Tarjeta(
+            titulo: 'Pago',
+            hijos: [
+              _Fila(label: '${pedido.itemCount} productos', value: formatoPesos(pedido.subtotal)),
               const SizedBox(height: 6),
-              _Fila(label: 'Domicilio', value: formatoPesos(order.domicilio)),
+              _Fila(label: 'Domicilio', value: recoge ? 'Sin costo' : formatoPesos(pedido.domicilio)),
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 10),
                 child: Divider(height: 1, color: AppColors.borde),
@@ -109,43 +111,129 @@ class OrderDetailScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Total', style: AppTextStyles.heading(size: 13.5)),
-                  Text(formatoPesos(order.total),
-                      style: AppTextStyles.heading(
-                          size: 15, color: AppColors.verde)),
+                  Text('Total', style: AppTextStyles.heading(size: 14)),
+                  Text(formatoPesos(pedido.total), style: AppTextStyles.heading(size: 16, color: AppColors.verde)),
                 ],
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _Tarjeta(
-            titulo: 'Pago y entrega',
-            hijos: [
-              _Fila(label: 'N° de pedido', value: '#${order.id}'),
-              const SizedBox(height: 6),
-              _Fila(label: 'Estado', value: order.status.label),
-              const SizedBox(height: 6),
-              _Fila(label: 'Fecha y hora', value: order.fechaTexto),
-              const SizedBox(height: 6),
-              _Fila(label: 'Método de pago', value: order.metodoPago),
-              const SizedBox(height: 6),
-              _Fila(
-                label: 'Entrega',
-                value:
-                    order.direccion ?? 'Recoger en ${BusinessInfo.nombreCorto}',
-              ),
-              const SizedBox(height: 6),
-              const _Fila(label: 'Contacto', value: BusinessInfo.telefono),
-              if (order.comprobante != null) ...[
-                const SizedBox(height: 6),
-                _Fila(label: 'Comprobante', value: order.comprobante!),
+              if (pedido.comprobante != null) ...[
+                const SizedBox(height: 8),
+                _Fila(label: 'Comprobante', value: pedido.comprobante!),
+              ],
+              if (pedido.estadoPago != null) ...[
+                const SizedBox(height: 10),
+                if (pedido.abono > 0 && !pagado) ...[
+                  _Fila(label: 'Abonaste', value: formatoPesos(pedido.abono)),
+                  const SizedBox(height: 6),
+                ],
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: (pagado ? AppColors.verde : AppColors.mostaza).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    pagado
+                        ? 'Pago completo. ¡Gracias!'
+                        : pedido.estadoPago == 'Pendiente de verificación'
+                            ? 'Estamos revisando tu comprobante.'
+                            : 'Por pagar al recibir: ${formatoPesos(pedido.porCobrar)}',
+                    style: AppTextStyles.body(
+                        size: 12.5, weight: FontWeight.w600, color: pagado ? AppColors.verde : AppColors.carbon),
+                  ),
+                ),
               ],
             ],
+          ),
+          if (pedido.historial.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _Tarjeta(titulo: 'Historial', hijos: [
+              for (final (i, e) in pedido.historial.reversed.indexed)
+                _EventoHistorial(evento: e, primero: i == 0, ultimo: i == pedido.historial.length - 1),
+            ]),
+          ],
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => Enlaces.whatsApp(context),
+            icon: const Icon(Icons.chat_rounded, color: AppColors.verde),
+            label: Text('¿Alguna duda? Escríbenos por WhatsApp',
+                style: AppTextStyles.heading(size: 12.5, color: AppColors.verde)),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              side: const BorderSide(color: AppColors.verde),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
           ),
         ],
       ),
     );
   }
+
+  static String _estadoPago(Order p) => switch (p.estadoPago) {
+        'Pagado' => 'pagado',
+        'Abonado' => 'abonado',
+        'Pendiente de verificación' => 'revisando el comprobante',
+        'Rechazado' => 'comprobante rechazado',
+        _ => 'por pagar',
+      };
+}
+
+/// Un paso del historial, con su hora (lo más reciente arriba).
+class _EventoHistorial extends StatelessWidget {
+  final OrderEvento evento;
+  final bool primero;
+  final bool ultimo;
+  const _EventoHistorial({required this.evento, required this.primero, required this.ultimo});
+
+  @override
+  Widget build(BuildContext context) {
+    final f = evento.fecha;
+    final hora = '${f.hour % 12 == 0 ? 12 : f.hour % 12}:${f.minute.toString().padLeft(2, '0')} ${f.hour < 12 ? 'a.m.' : 'p.m.'}';
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+          width: 18,
+          child: Column(children: [
+            Container(
+              width: 10,
+              height: 10,
+              margin: const EdgeInsets.only(top: 4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: primero ? AppColors.mostaza : AppColors.borde,
+              ),
+            ),
+            if (!ultimo) Expanded(child: Container(width: 2, color: AppColors.borde)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(evento.texto,
+                style: AppTextStyles.body(size: 12.5, weight: primero ? FontWeight.w700 : FontWeight.w400)),
+          ),
+        ),
+        Text('${f.day}/${f.month} $hora', style: AppTextStyles.body(size: 11, color: AppColors.muted)),
+      ]),
+    );
+  }
+}
+
+class _ConIcono extends StatelessWidget {
+  final IconData icono;
+  final String texto;
+  const _ConIcono({required this.icono, required this.texto});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icono, size: 17, color: AppColors.mostaza),
+          const SizedBox(width: 8),
+          Expanded(child: Text(texto, style: AppTextStyles.body(size: 13))),
+        ]),
+      );
 }
 
 class _LineaPedido extends StatelessWidget {
@@ -225,6 +313,8 @@ class _LineaPedido extends StatelessWidget {
               etiqueta: o.key,
               texto: o.value,
             ),
+          if (linea.nota.isNotEmpty)
+            _Detalle(icono: Icons.edit_note_rounded, etiqueta: 'Para cocina', texto: linea.nota),
           if (linea.precioExtras > 0)
             _Desglose(label: 'Extras', valor: formatoPesos(linea.precioExtras)),
           const SizedBox(height: 4),
@@ -239,46 +329,6 @@ class _LineaPedido extends StatelessWidget {
                   style: AppTextStyles.heading(size: 12)),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fila "etiqueta … valor" del desglose de una línea.
-/// Un renglón de la cuenta: qué es a la izquierda, cuánto a la derecha.
-/// El del producto va más marcado y lo suyo (adiciones, opciones) va
-/// indentado debajo, como en una factura.
-class _Renglon extends StatelessWidget {
-  final String texto;
-  final String valor;
-  final bool destacado;
-
-  const _Renglon({
-    required this.texto,
-    required this.valor,
-    this.destacado = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final estilo = destacado
-        ? AppTextStyles.heading(size: 11.5)
-        : AppTextStyles.body(size: 11, color: AppColors.muted);
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(texto,
-                style: estilo, maxLines: 2, overflow: TextOverflow.ellipsis),
-          ),
-          if (valor.isNotEmpty) ...[
-            const SizedBox(width: 10),
-            Text(valor, style: estilo),
-          ],
         ],
       ),
     );
@@ -360,12 +410,13 @@ class _Tarjeta extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borde),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(titulo, style: AppTextStyles.heading(size: 12.5)),
+          Text(titulo, style: AppTextStyles.heading(size: 14)),
           const SizedBox(height: 10),
           ...hijos,
         ],

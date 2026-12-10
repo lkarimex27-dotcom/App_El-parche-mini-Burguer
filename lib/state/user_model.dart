@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
+import '../models/documento.dart';
 import '../models/product.dart';
 import '../models/rol.dart';
+import '../services/api.dart';
 
 class Direccion {
   final String id;
@@ -38,6 +40,17 @@ class UserModel extends ChangeNotifier {
   /// Decide si entra a la app del cliente o al panel administrativo.
   Rol rol;
 
+  /// Lo que dice el backend de la cuenta: su id, sus roles (ADMINISTRADOR,
+  /// DOMICILIARIO, CLIENTE…) y qué puede hacer en cada módulo.
+  int? idUsuario;
+  List<String> rolesBackend = const [];
+  Map<String, Set<String>> permisos = const {};
+
+  /// Si el rol puede [privilegio] (VER, CREAR, EDITAR…) en [modulo] (PEDIDOS…).
+  bool puede(String modulo, String privilegio) =>
+      rolesBackend.contains('ADMINISTRADOR') ||
+      (permisos[modulo]?.contains(privilegio) ?? false);
+
   final List<Direccion> _direcciones = [];
   String? _direccionPrincipalId;
   final Set<String> _favoritos = {};
@@ -72,6 +85,98 @@ class UserModel extends ChangeNotifier {
 
   // ───────────────────────── Sesión y datos ─────────────────────────
 
+  /// Entra con la cuenta real: el backend valida la clave y dice el rol.
+  Future<void> iniciarSesion(String correo, String contrasena) async {
+    final data = await Api.post('/auth/login', {
+      'correo': correo.trim().toLowerCase(),
+      'contrasena': contrasena,
+    }) as Map<String, dynamic>;
+    if (data['requiere_cambio_contrasena'] == true) {
+      throw const ApiError(403,
+          'Tu cuenta tiene una contraseña provisional. Cámbiala primero en la página web y vuelve a entrar.');
+    }
+    await Api.guardarToken(data['token'] as String?);
+    _llenarDesde(data);
+  }
+
+  /// Crear cuenta, paso 1: el backend guarda los datos y envía un código de
+  /// 6 dígitos al correo (la cuenta aún no existe).
+  Future<void> solicitarRegistro({
+    required String nombre,
+    required String email,
+    required String telefono,
+    required String contrasena,
+    String? tipoDocumento,
+    String documento = '',
+  }) =>
+      Api.post('/auth/registro/solicitar', {
+        'correo': email.trim().toLowerCase(),
+        'contrasena': contrasena,
+        'nombre': nombre.trim(),
+        if (tipoDocumentoParaBackend(tipoDocumento) != null)
+          'tipo_documento': tipoDocumentoParaBackend(tipoDocumento),
+        if (documento.trim().isNotEmpty) 'documento': documento.trim(),
+        if (telefono.trim().isNotEmpty) 'telefono': telefono.trim(),
+      });
+
+  /// Paso 2: con el código del correo se crea la cuenta y queda la sesión abierta.
+  Future<void> confirmarRegistro(String email, String codigo) async {
+    final data = await Api.post('/auth/registro/verificar', {
+      'correo': email.trim().toLowerCase(),
+      'codigo': codigo.trim(),
+    }) as Map<String, dynamic>;
+    await Api.guardarToken(data['token'] as String?);
+    _llenarDesde(data);
+  }
+
+  /// Al abrir la app: si quedó una sesión guardada, la retoma con los datos
+  /// del backend. false = hay que iniciar sesión (o no hay conexión).
+  Future<bool> restaurarSesion() async {
+    await Api.cargarToken();
+    if (!Api.tieneSesion) return false;
+    try {
+      _llenarDesde(await Api.get('/auth/me') as Map<String, dynamic>);
+      return true;
+    } on ApiError {
+      return false;
+    }
+  }
+
+  void _llenarDesde(Map<String, dynamic> data) {
+    final u = (data['usuario'] as Map?)?.cast<String, dynamic>() ?? const {};
+    idUsuario = (u['id_usuario'] as num?)?.toInt();
+    nombre = (u['nombre'] as String?)?.trim() ?? '';
+    email = (u['correo'] as String?) ?? '';
+    telefono = (u['telefono'] as String?) ?? '';
+    tipoDocumento = codigoDeTipoBackend(u['tipo_documento'] as String?);
+    documento = (u['documento'] as String?) ?? '';
+    if (nombre.isEmpty) nombre = _nombreDesdeCorreo(email);
+    rolesBackend = [
+      for (final r in (u['roles'] as List? ?? const [])) r.toString().toUpperCase()
+    ];
+    rol = rolDesdeBackend(rolesBackend);
+    permisos = {
+      for (final p in (data['permisos'] as List? ?? const []))
+        if (p is Map)
+          p['modulo'].toString(): {
+            for (final x in (p['privilegios'] as List? ?? const [])) x.toString()
+          },
+    };
+    // Las direcciones guardadas en la cuenta (textos) pasan a la libreta
+    _direcciones
+      ..clear()
+      ..addAll([
+        for (final (i, d) in (u['direcciones'] as List? ?? const []).indexed)
+          if (d.toString().trim().isNotEmpty)
+            Direccion(
+                id: 'b$i',
+                alias: i == 0 ? 'Principal' : 'Dirección ${i + 1}',
+                detalle: d.toString().trim()),
+      ]);
+    _direccionPrincipalId = _direcciones.isEmpty ? null : _direcciones.first.id;
+    notifyListeners();
+  }
+
   /// Al crear la cuenta: guarda todo lo que la persona escribió.
   void registrar({
     required String nombre,
@@ -90,51 +195,11 @@ class UserModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Al entrar con correo: si todavía no hay nombre guardado, se arma uno
-  /// legible con la parte de antes del @ (no se inventa nada, se usa lo
-  /// que la persona escribió). Cuando haya backend, aquí llegan sus datos.
-  void iniciarSesionConCorreo(String email) {
-    this.email = email.trim();
-    if (nombre.isEmpty) nombre = _nombreDesdeCorreo(this.email);
-    rol = _rolDemoDesdeCorreo(this.email);
-    notifyListeners();
-  }
-
-  /// TEMPORAL: mientras no hay backend, el rol sale del correo para poder
-  /// entrar al panel (admin@…, repartidor@…, empleado@…; cualquier otro es
-  /// cliente). Cuando la API devuelva el rol del usuario, se borra esto.
-  static Rol _rolDemoDesdeCorreo(String email) {
-    switch (email.split('@').first.toLowerCase()) {
-      case 'admin':
-      case 'administrador':
-        return Rol.administrador;
-      case 'repartidor':
-      case 'vendedor':
-        return Rol.repartidor;
-      case 'empleado':
-      case 'cocinero':
-        return Rol.empleado;
-      case 'domiciliario':
-        return Rol.repartidor;
-      default:
-        return Rol.cliente;
-    }
-  }
-
-  /// Al entrar con Google o Apple.
-  void iniciarSesionExterna({required String proveedor, String? email}) {
-    if (email != null && email.isNotEmpty) this.email = email.trim();
-    if (nombre.isEmpty && this.email.isNotEmpty) {
-      nombre = _nombreDesdeCorreo(this.email);
-    }
-    // Entrar con Google o Apple es de cliente. A los paneles se entra con
-    // correo y su clave: si aquí se dejara el rol anterior, quien ya hubiera
-    // entrado al panel volvería a él sin que le pidan nada.
-    rol = Rol.cliente;
-    notifyListeners();
-  }
-
   void cerrarSesion() {
+    Api.guardarToken(null);
+    idUsuario = null;
+    rolesBackend = const [];
+    permisos = const {};
     nombre = '';
     email = '';
     telefono = '';

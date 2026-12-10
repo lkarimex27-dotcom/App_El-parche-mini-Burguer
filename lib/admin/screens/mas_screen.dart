@@ -22,6 +22,7 @@ class MasScreen extends StatelessWidget {
 
   static const List<_Grupo> _grupos = [
     _Grupo('Abastecimiento', [
+      ModuloAdmin.categoriasInsumos,
       ModuloAdmin.compras,
       ModuloAdmin.proveedores,
       ModuloAdmin.perdidas,
@@ -30,15 +31,15 @@ class MasScreen extends StatelessWidget {
       ModuloAdmin.productos,
       ModuloAdmin.categorias,
       ModuloAdmin.fichasTecnicas,
+      ModuloAdmin.noConformes,
     ]),
     _Grupo('Comercial', [
       ModuloAdmin.ventas,
       ModuloAdmin.clientes,
       ModuloAdmin.devoluciones,
     ]),
+    // Usuarios y Roles se administran en la web (fuera del alcance de la móvil)
     _Grupo('Administración', [
-      ModuloAdmin.usuarios,
-      ModuloAdmin.roles,
       ModuloAdmin.perfil,
     ]),
   ];
@@ -147,6 +148,9 @@ class _ModuloGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
+      // Sin esto, la cuadrícula suma arriba y abajo el alto de las barras
+      // del sistema (el hueco grande entre cada sección)
+      padding: EdgeInsets.zero,
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: modulos.length,
@@ -154,9 +158,10 @@ class _ModuloGrid extends StatelessWidget {
         crossAxisCount: 3,
         mainAxisSpacing: 12,
         crossAxisSpacing: 10,
-        // Más alto que ancho: los nombres de dos líneas ("Fichas técnicas",
-        // "Roles y permisos") necesitan sitio para verse enteros.
-        childAspectRatio: 0.74,
+        // Alto fijo: el círculo y un nombre de dos líneas ("Fichas técnicas",
+        // "Roles y permisos"). Con una proporción, en pantallas anchas
+        // quedaba un hueco grande entre fila y fila.
+        mainAxisExtent: 108,
       ),
       itemBuilder: (context, index) {
         final modulo = modulos[index];
